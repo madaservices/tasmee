@@ -186,6 +186,15 @@ th{color:#6b5420;font-weight:500}
   </div>
 </div>
 
+<div class="modal hidden" id="remModal" onclick="if(event.target===this)this.classList.add('hidden')"><div class="box">
+  <h3 id="remTitle"></h3>
+  <div id="remRange" style="text-align:center;font-size:16px;line-height:2;margin:6px 0"></div>
+  <div style="font-size:13px;color:#6b5420;margin-bottom:4px">المقدار</div>
+  <div class="row" id="remAmt"></div>
+  <div style="font-size:13px;color:#6b5420;margin:10px 0 4px">تغيير آية النهاية</div>
+  <select id="remEnd" onchange="setEnd(this.value)" style="width:100%"></select>
+  <div class="row" style="margin-top:12px"><button onclick="sendRemind()">إرسال التذكير بالواتساب</button><button class="light" style="border:1px solid #2e5e4e" onclick="remModal.classList.add('hidden')">إغلاق</button></div>
+</div></div>
 <div class="modal hidden" id="startModal" onclick="if(event.target===this)closeStart()"><div class="box">
   <h3 id="startTitle"></h3><div id="startBody"></div>
   <div class="row"><button onclick="startSession()">ابدأ التسميع</button><button class="light" style="border:1px solid #2e5e4e" onclick="closeStart()">إلغاء</button></div>
@@ -278,7 +287,7 @@ async function fetchLists(){
   try{
     const r=await fetch(SCRIPT_URL+'?action=lists&key='+encodeURIComponent(code));
     const j=await r.json();
-    if(j.ok){LISTS={rows:j.rows,settings:j.settings};ls('tasmee_lists',LISTS);ls('tasmee_code',code);refreshLists();toast('تم تحديث القوائم');}
+    if(j.ok){LISTS={rows:j.rows,settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);refreshLists();toast('تم تحديث القوائم');}
     else toast(j.error||'رمز الدخول غير صحيح');
   }catch(e){toast('تعذر جلب القوائم، تُستخدم آخر نسخة محفوظة');}
 }
@@ -356,7 +365,7 @@ function renderRoster(){
     const se=SESS[skey(r.student)]; let info='';
     if(se){const sc=(se.lastErr==null?'':' — أخطاء '+se.lastErr+' · تنبيهات '+se.lastWarn);
       info=se.sent?('تم الإرسال ✓'+sc):(se.lastStop?('انتهى ولم يُرسل'+sc):('جلسة مفتوحة — الوجه '+se.cur));}
-    return '<div class="rrow '+cls+'"><div class="rname">'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</div>'+
+    return '<div class="rrow '+cls+'"><div class="rname" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><span>'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</span><button class="light" style="border:1px solid #2e5e4e;font-size:12px;padding:4px 10px;white-space:nowrap" onclick="openRemind('+i+')">تذكير</button></div>'+
       '<div class="seg"><button class="'+(cls==='p'?'on p':'')+'" onclick="setSt('+i+',1)">حاضر</button>'+
       '<button class="'+(cls==='e'?'on e':'')+'" onclick="setSt('+i+',2)">معتذر</button>'+
       '<button class="'+(cls==='a'?'on a':'')+'" onclick="setSt('+i+',3)">غائب</button></div>'+
@@ -399,7 +408,7 @@ async function sendAtt(){
   catch(e){const q=queue().filter(x=>x.id!==r.id);q.push(r);ls('tasmee_queue',q);toast('لا يوجد اتصال: ستُرسل تلقائيًا');}
   renderRoster();
 }
-function sendBoth(){sendToStudent();sendSession();}
+function sendBoth(){PENDSTU=true;sendSession();}
 function leaveReader(){cancelStop();showRoster();}
 function menuAct(a){
   menuModal.classList.add('hidden');
@@ -535,8 +544,8 @@ function ayLabel(k){return k?SURAHS[k.split(':')[0]-1]+' آية '+k.split(':')[1
 function firstAyahOf(p){for(const l of PAGES[p])if(l.w)return l.w[0][1];return '';}
 function endSession(){if(VIEW){openSummary();return;}STOPMODE=true;$('stopBar').classList.remove('hidden');layout();}
 function cancelStop(){STOPMODE=false;PENDACT=null;$('stopBar').classList.add('hidden');layout();}
-function finishAt(ayah){const act=PENDACT;S.stop={page:S.cur,ayah};S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();
-  if(act==='stu'||act==='both')sendToStudent(); if(act==='sup'||act==='both')sendSession();}
+function finishAt(ayah){const act=PENDACT;S.stop={page:S.cur,ayah};S.stopTs=Date.now();setLast(ayah);S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();
+  if(act==='stu')sendToStudent(); else if(act==='sup')sendSession(); else if(act==='both')sendBoth();}
 function stopPage(){let last='';for(const l of PAGES[S.cur])if(l.w)for(const x of l.w)last=x[1];finishAt(last);}
 function pageErrs(p){let n=0;const m=S.marks[p]||{};
   for(const k in m){if(m[k]!=='err')continue;const a=ayahOfWord(p,k);if(ayAfter(a)||(S.ay&&S.ay[a]))continue;n++;}
@@ -544,7 +553,7 @@ function pageErrs(p){let n=0;const m=S.marks[p]||{};
   return n;}
 function flagPage(){const bad=pageErrs(S.cur)>settings().pagelimit;$('frame').classList.toggle('redpage',bad);}
 /* ================= الملخص والدرجة ================= */
-function settings(){const s=(LISTS&&LISTS.settings)||{};return{pagelimit:(s.pagelimit===''||s.pagelimit==null||isNaN(Number(s.pagelimit)))?3:Number(s.pagelimit),ayah:(s.ayah===''||s.ayah==null||isNaN(Number(s.ayah)))?1:Number(s.ayah),full:Number(s.full)||100,pass:s.pass===''||s.pass==null?null:Number(s.pass)};}
+function settings(){const s=(LISTS&&LISTS.settings)||{};return{sup:String(s.sup||''),pagelimit:(s.pagelimit===''||s.pagelimit==null||isNaN(Number(s.pagelimit)))?3:Number(s.pagelimit),ayah:(s.ayah===''||s.ayah==null||isNaN(Number(s.ayah)))?1:Number(s.ayah),full:Number(s.full)||100,pass:s.pass===''||s.pass==null?null:Number(s.pass)};}
 function ayahOfWord(p,w){let i=0;for(const l of PAGES[p])if(l.w)for(const x of l.w){if(!x[2]){if(i==w)return x[1];i++;}}return '';}
 function summary(){
   const t=totals(), st=settings(), ded=t.e*1+t.a*st.ayah+t.w*0.5;
@@ -590,9 +599,19 @@ async function flush(){
   const rest=[]; for(const r of q){try{await post(r);}catch(e){rest.push(r);}}
   ls('tasmee_queue',rest); showQueue(); if(q.length>rest.length) toast('تم إرسال '+(q.length-rest.length)+' جلسة محفوظة');
 }
+function waPhone(p){let ph=String(p||'').replace(/\D/g,''); if(ph.startsWith('05')) ph='966'+ph.slice(1); else if(ph.startsWith('5')&&ph.length===9) ph='966'+ph; return ph;}
+function supMsg(r){
+  const link=location.origin+location.pathname+'?v='+encodeURIComponent(encodeMarks());
+  const det=(r.detail||[]).filter(d=>d.errors||d.warnings).map(d=>'وجه '+d.page+': أخطاء '+d.errors+' · تنبيهات '+d.warnings).join('\n');
+  return 'السلام عليكم\nتقرير تسميع الطالب '+r.student+'\nالحلقة: '+r.halaqa+' — المعلم: '+r.teacher+'\nمن '+ayLabel(r.startAyah)+(r.stopAyah?' إلى '+ayLabel(r.stopAyah):'')+
+    '\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+(det?'\n\n'+det:'')+'\n\nالمصحف الملوّن:\n'+link;
+}
+let PENDSTU=false;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
 async function sendSession(){
-  const r=summary(); r.key=ls('tasmee_code')||'';
+  const r=summary(); r.key=ls('tasmee_code')||''; r.ts=S.stopTs||Date.now();
   S.sent=true; save();
+  {const sp=waPhone(settings().sup); if(sp) window.open('https://wa.me/'+sp+'?text='+encodeURIComponent(supMsg(r)),'_blank'); else toast('رقم المشرف غير مضبوط في الجدول');}
   if(!SCRIPT_URL){toast('وضع التجربة: الملخص جاهز ولم يُرسل');openSummary();return;}
   try{await post(r);toast('تم الإرسال للمشرف ✓');}
   catch(e){const q=queue().filter(x=>x.id!==r.id);q.push(r);ls('tasmee_queue',q);toast('لا يوجد اتصال: حُفظت وستُرسل تلقائيًا');}
@@ -612,6 +631,53 @@ function decodeMarks(v){
   const parts=v.split('|'); const [from,to]=parts[0].split('.').map(Number); const marks={};
   const ay={};for(const x of parts.slice(1)){if(x.startsWith('a:')){x.slice(2).split(',').forEach(k=>ay[k]=1);continue;}const [p,c]=x.split(':');const m={};(c.match(/[ew][0-9a-z]+/g)||[]).forEach(t=>{m[parseInt(t.slice(1),36)]=t[0]==='e'?'err':'warn';});marks[p]=m;}
   return{from,to,marks,ay};
+}
+/* ================= خطة الغد والتذكير ================= */
+let AYL=null,AYX={},PW={},REM=null;
+function buildAyl(){
+  if(AYL) return; AYL=[];
+  for(let p=1;p<=604;p++){let tw=0;
+    for(const l of PAGES[p]) if(l.w) for(const x of l.w){ if(x[2]) continue; tw++; const k=x[1]; let i=AYX[k]; if(i===undefined){i=AYL.length;AYX[k]=i;AYL.push({k,n:0,p});} AYL[i].n++; }
+    PW[p]=tw;}
+}
+function pkey(st){return CTX.h+'|'+st;}
+function setLast(ayah){const L=ls('tasmee_last')||{};L[S.halaqa+'|'+S.student]={ay:ayah,ts:S.stopTs};ls('tasmee_last',L);}
+function lastPos(st){const k=pkey(st);const a=(ls('tasmee_last')||{})[k],b=((LISTS&&LISTS.plans)||{})[k];
+  const x=a&&b?(Number(a.ts)>=Number(b.ts)?a:b):(a||b); return x&&x.ay?x.ay:null;}
+function getPlan(st){const k=pkey(st);const a=(ls('tasmee_plan')||{})[k]; if(a) return a; const b=((LISTS&&LISTS.plans)||{})[k]; return b&&b.amt?{amt:Number(b.amt),to:b.to,base:b.base}:null;}
+function computeEnd(si,amt){const P=AYL[si].p, target=amt*PW[P]; let cum=0,best=si,bd=1e9;
+  for(let i=si;i<AYL.length;i++){cum+=AYL[i].n;const d=Math.abs(cum-target); if(d<bd){bd=d;best=i;} if(cum>=target)break;}
+  return best;}
+async function openRemind(i){
+  const r=RS[i]; try{await loadPages();}catch(e){toast('تعذر تحميل بيانات المصحف');return;} buildAyl();
+  const last=lastPos(r.student);
+  if(!last||AYX[last]===undefined){toast('لا يوجد موضع سابق لهذا الطالب، يظهر التذكير بعد أول جلسة');return;}
+  const si=AYX[last]+1; if(si>=AYL.length){toast('أنهى الطالب المصحف');return;}
+  const pl=getPlan(r.student); let ei=null;
+  if(pl&&pl.to&&pl.base===last&&AYX[pl.to]!==undefined&&AYX[pl.to]>=si) ei=AYX[pl.to];
+  REM={r,si,amt:(pl&&Number(pl.amt))||0.5,ei,last};
+  renderRem(); $('remModal').classList.remove('hidden');
+}
+function renderRem(){
+  const R=REM, ei=R.ei!=null?R.ei:computeEnd(R.si,R.amt); R.cur=ei;
+  $('remTitle').textContent='تذكير '+R.r.student;
+  $('remRange').innerHTML='من '+esc(ayLabel(AYL[R.si].k))+'<br>إلى '+esc(ayLabel(AYL[ei].k));
+  $('remAmt').innerHTML=[[0.25,'ربع وجه'],[0.5,'نصف وجه'],[1,'وجه كامل']].map(a=>'<button class="'+(R.amt===a[0]?'':'light')+'" style="'+(R.amt===a[0]?'':'border:1px solid #2e5e4e')+'" onclick="setAmt('+a[0]+')">'+a[1]+'</button>').join('');
+  let lim=R.si; while(lim+1<AYL.length&&AYL[lim+1].p<=AYL[R.si].p+1) lim++; if(ei>lim) lim=ei;
+  let o=''; for(let i=R.si;i<=lim;i++) o+='<option value="'+i+'"'+(i===ei?' selected':'')+'>'+esc(ayLabel(AYL[i].k))+' (وجه '+AYL[i].p+')</option>';
+  $('remEnd').innerHTML=o;
+}
+function setAmt(a){REM.amt=a;REM.ei=null;renderRem();}
+function setEnd(v){REM.ei=Number(v);renderRem();}
+function sendRemind(){
+  const R=REM; const from=ayLabel(AYL[R.si].k), to=ayLabel(AYL[R.cur].k);
+  const msg='السلام عليكم\nتذكير بمحفوظ الغد للطالب '+R.r.student+':\nمن '+from+'\nإلى '+to+'\nوفقه الله وبارك فيه.';
+  const ph=waPhone(R.r.phone); if(!ph){toast('لا يوجد رقم جوال لهذا الطالب في الجدول');return;}
+  window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank');
+  const plan={amt:R.amt,to:AYL[R.cur].k,base:R.last};
+  const Pm=ls('tasmee_plan')||{}; Pm[pkey(R.r.student)]=plan; ls('tasmee_plan',Pm);
+  if(SCRIPT_URL) post({type:'plan',key:ls('tasmee_code')||'',teacher:CTX.t,halaqa:CTX.h,student:R.r.student,amt:plan.amt,to:plan.to,base:plan.base}).catch(()=>{});
+  $('remModal').classList.add('hidden');
 }
 function sendToStudent(){
   const r=summary();
