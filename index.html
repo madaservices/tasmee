@@ -164,10 +164,9 @@ th{color:#6b5420;font-weight:500}
   <div class="box">
     <h3 id="sumTitle">ملخص التسميع</h3>
     <div class="score">
-      <div class="main"><b id="sScore">-</b><span id="sFull">الدرجة</span></div>
-      <div><b id="sDed">0</b>الحسم</div>
-      <div><b id="sE">0</b>أخطاء</div>
+      <div class="main"><b id="sScore">0</b>أخطاء</div>
       <div><b id="sW">0</b>تنبيهات</div>
+      <div><b id="sP">0</b>أوجه</div>
     </div>
     <div id="sInfo" style="font-size:14px;color:#555;text-align:center"></div>
     <table id="sTable"></table>
@@ -338,7 +337,7 @@ function renderRoster(){
   $('rlist').innerHTML=RS.map((r,i)=>{
     const v=att.s[r.student]||'absent'; const cls=v==='present'?'p':v==='excused'?'e':'a'; c[cls]++;
     const se=SESS[skey(r.student)]; let info='';
-    if(se){const sc=(se.lastScore==null?'':' — الدرجة '+se.lastScore);
+    if(se){const sc=(se.lastErr==null?'':' — أخطاء '+se.lastErr+' · تنبيهات '+se.lastWarn);
       info=se.sent?('تم الإرسال ✓'+sc):(se.lastStop?('انتهى ولم يُرسل'+sc):('جلسة مفتوحة — الوجه '+se.cur));}
     return '<div class="rrow '+cls+'"><div class="rname">'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</div>'+
       '<div class="seg"><button class="'+(cls==='p'?'on p':'')+'" onclick="setSt('+i+',1)">حاضر</button>'+
@@ -548,14 +547,13 @@ function summary(){
     return{page:p,red:d.errors>st.pagelimit,errors:d.errors,warnings:d.warnings,errAyat:[f(d.ea)].concat(d.ays).filter(Boolean).join('، '),warnAyat:f(d.wa)};});
   const n=S.to-S.from+1;
   return{id:S.id,date:S.date,teacher:S.teacher,halaqa:S.halaqa,student:S.student,from:S.from,to:S.to,pages:n,
-    startAyah:firstAyahOf(S.from),stopAyah:S.stop?S.stop.ayah:'',stopPage:S.stop?S.stop.page:S.to,errors:t.e+t.a,warnings:t.w,ayahErrors:t.a,deduction:ded,full:st.full,score,
-    result:st.pass==null?'':(score>=st.pass?'ناجح':'لم يجتز'),perPage:+(ded/n).toFixed(2),detail};
+    startAyah:firstAyahOf(S.from),stopAyah:S.stop?S.stop.ayah:'',stopPage:S.stop?S.stop.page:S.to,errors:t.e+t.a,warnings:t.w,ayahErrors:t.a,detail};
 }
 function openSummary(){
   const r=summary();
-  $('sScore').textContent=r.score; S.lastScore=r.score; S.lastStop=!!S.stop; save(); $('sFull').textContent='الدرجة من '+r.full; $('sDed').textContent=r.deduction;
-  $('sE').textContent=r.errors; $('sW').textContent=r.warnings;
-  $('sInfo').textContent=(VIEW?'':r.student+' — ')+'بدأ من '+ayLabel(r.startAyah)+' (وجه '+r.from+')'+(r.stopAyah?' — وقف عند '+ayLabel(r.stopAyah)+' (وجه '+r.stopPage+')':' — إلى وجه '+r.to)+' — '+r.pages+' وجه — معدل الحسم في الوجه '+r.perPage+(r.result?' — '+r.result:'');
+  $('sScore').textContent=r.errors; S.lastErr=r.errors; S.lastWarn=r.warnings; S.lastStop=!!S.stop; save(); $('sP').textContent=r.pages; 
+   $('sW').textContent=r.warnings;
+  $('sInfo').textContent=(VIEW?'':r.student+' — ')+'بدأ من '+ayLabel(r.startAyah)+' (وجه '+r.from+')'+(r.stopAyah?' — وقف عند '+ayLabel(r.stopAyah)+' (وجه '+r.stopPage+')':' — إلى وجه '+r.to)+' — '+r.pages+' وجه';
   $('sTable').innerHTML=r.detail.length?('<tr><th>الوجه</th><th>أخطاء</th><th>تنبيه</th><th>الآيات</th></tr>'+
     r.detail.map(d=>'<tr onclick="sumModal.classList.add(\'hidden\');showPage('+d.page+')" style="cursor:pointer'+(d.red?';background:#fdecea;color:#c62828':'')+'"><td>'+d.page+'</td><td>'+d.errors+'</td><td>'+d.warnings+'</td><td style="font-size:12px">'+[d.errAyat,d.warnAyat].filter(Boolean).join(' | ')+'</td></tr>').join('')):
     '<tr><td>ما شاء الله، لا توجد أخطاء ولا تنبيهات</td></tr>';
@@ -601,7 +599,7 @@ function decodeMarks(v){
 function sendToStudent(){
   const r=summary();
   const link=location.origin+location.pathname+'?v='+encodeURIComponent(encodeMarks());
-  const msg='السلام عليكم\nنتيجة تسميع '+r.student+'\nمن '+ayLabel(r.startAyah)+(r.stopAyah?' إلى '+ayLabel(r.stopAyah):' إلى الوجه '+r.to)+'\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+'\nالدرجة: '+r.score+' من '+r.full+
+  const msg='السلام عليكم\nنتيجة تسميع '+r.student+'\nمن '+ayLabel(r.startAyah)+(r.stopAyah?' إلى '+ayLabel(r.stopAyah):' إلى الوجه '+r.to)+'\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+
     (r.detail.length?'\n\nمواضع الأخطاء ملوّنة في المصحف هنا:\n'+link:'\n\nما شاء الله، تسميع بلا أخطاء');
   let ph=String(S.phone||'').replace(/\D/g,''); if(ph.startsWith('05')) ph='966'+ph.slice(1); else if(ph.startsWith('5')&&ph.length===9) ph='966'+ph;
   window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank');
