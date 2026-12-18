@@ -174,8 +174,9 @@ th{color:#6b5420;font-weight:500}
     <div class="row" id="sumActions">
       <button id="btnSend" onclick="sendSession()">إرسال للمشرف</button>
       <button class="gold" onclick="sendToStudent()">إرسال للطالب</button>
+      <button class="gold" onclick="sendBoth()">للمشرف والطالب معًا</button>
       <button class="light" style="border:1px solid #2e5e4e" onclick="sumModal.classList.add('hidden')">رجوع</button>
-      <button class="light" style="border:1px solid #2e5e4e" onclick="sumModal.classList.add('hidden');leaveReader()">قائمة الحلقة</button>
+      <button class="light" style="border:1px solid #2e5e4e" onclick="sumModal.classList.add('hidden');leaveReader()">حفظ والرجوع للقائمة</button>
     </div>
     <div class="row hidden" id="viewActions">
       <button onclick="sumModal.classList.add('hidden')">عرض الأوجه</button>
@@ -191,7 +192,10 @@ th{color:#6b5420;font-weight:500}
 <div class="modal hidden" id="menuModal" onclick="if(event.target===this)menuModal.classList.add('hidden')"><div class="box">
   <h3>خيارات الجلسة</h3>
   <div class="row" style="flex-direction:column">
-    <button class="gold" style="width:100%" onclick="menuAct(2)">إنهاء الجلسة</button>
+    <button class="gold" style="width:100%" onclick="menuAct(5)">إنهاء وإرسال للمشرف</button>
+    <button class="gold" style="width:100%" onclick="menuAct(6)">إنهاء وإرسال للمشرف والطالب</button>
+    <button class="gold" style="width:100%" onclick="menuAct(7)">إنهاء وإرسال للطالب فقط</button>
+    <button style="width:100%" onclick="menuAct(2)">إنهاء الجلسة بدون إرسال</button>
     <button style="width:100%" onclick="menuAct(1)">رجوع لقائمة الحلقة (تُحفظ الجلسة)</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(3)">الانتقال إلى وجه</button>
     <button class="light" style="width:100%;border:1px solid #b00020;color:#b00020" onclick="menuAct(4)">إلغاء الجلسة</button>
@@ -379,11 +383,13 @@ async function sendAtt(){
   catch(e){const q=queue().filter(x=>x.id!==r.id);q.push(r);ls('tasmee_queue',q);toast('لا يوجد اتصال: ستُرسل تلقائيًا');}
   renderRoster();
 }
+function sendBoth(){sendToStudent();sendSession();}
 function leaveReader(){cancelStop();showRoster();}
 function menuAct(a){
   menuModal.classList.add('hidden');
   if(a===1){cancelStop();saveSession();showRoster();}
-  else if(a===2){endSession();}
+  else if(a===2){PENDACT=null;endSession();}
+  else if(a>=5&&a<=7){PENDACT=a===5?'sup':a===6?'both':'stu';endSession();}
   else if(a===3){const v=parseInt(prompt('رقم الوجه'));
     if(!(v>=S.from&&v<=604)){toast('اكتب رقم وجه من '+S.from+' إلى 604');return;}
     delete S.stop; showPage(v);}
@@ -506,14 +512,15 @@ function totals(){let e=0,w=0;for(const p in S.marks)for(const k in S.marks[p]){
 function updateTotals(){const t=totals();$('te').textContent=t.e+t.a;flagPage();$('tw').textContent=t.w;showQueue();}
 function go(d){delete S.stop;const l=pagesList(),i=l.indexOf(S.cur)+d;if(i>=0&&i<l.length)showPage(l[i]);}
 
-let STOPMODE=false;
+let STOPMODE=false, PENDACT=null;
 function ayCmp(a,b){const x=a.split(':').map(Number),y=b.split(':').map(Number);return x[0]-y[0]||x[1]-y[1];}
 function ayAfter(k){return !!(S.stop&&ayCmp(k,S.stop.ayah)>0);}
 function ayLabel(k){return k?SURAHS[k.split(':')[0]-1]+' آية '+k.split(':')[1]:'';}
 function firstAyahOf(p){for(const l of PAGES[p])if(l.w)return l.w[0][1];return '';}
 function endSession(){if(VIEW){openSummary();return;}STOPMODE=true;$('stopBar').classList.remove('hidden');layout();}
-function cancelStop(){STOPMODE=false;$('stopBar').classList.add('hidden');layout();}
-function finishAt(ayah){S.stop={page:S.cur,ayah};S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();}
+function cancelStop(){STOPMODE=false;PENDACT=null;$('stopBar').classList.add('hidden');layout();}
+function finishAt(ayah){const act=PENDACT;S.stop={page:S.cur,ayah};S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();
+  if(act==='stu'||act==='both')sendToStudent(); if(act==='sup'||act==='both')sendSession();}
 function stopPage(){let last='';for(const l of PAGES[S.cur])if(l.w)for(const x of l.w)last=x[1];finishAt(last);}
 function pageErrs(p){let n=0;const m=S.marks[p]||{};
   for(const k in m){if(m[k]!=='err')continue;const a=ayahOfWord(p,k);if(ayAfter(a)||(S.ay&&S.ay[a]))continue;n++;}
