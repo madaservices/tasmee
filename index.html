@@ -613,7 +613,7 @@ function openSummary(){
 function queue(){return ls('tasmee_queue')||[];}
 function showQueue(){const n=queue().length;$('queueNote').textContent=n?('بانتظار الإرسال: '+n):'';}
 async function post(r){
-  await fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(r)});
+  await fetch(SCRIPT_URL,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify(r)});
 }
 async function flush(){
   if(!SCRIPT_URL) return; const q=queue(); if(!q.length) return;
@@ -628,14 +628,17 @@ function supMsg(r){
     '\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+(det?'\n\n'+det:'')+'\n\nالمصحف الملوّن:\n'+link;
 }
 let PENDSTU=false;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){setTimeout(flush,800);} if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
 async function sendSession(){
   const r=summary(); r.key=ls('tasmee_code')||''; r.ts=S.stopTs||Date.now();
   S.sent=true; save();
+  // نحفظ في طابور الإرسال أولًا ثم نبدأ الإرسال قبل فتح الواتساب، حتى لا يضيع إذا انتقل الجوال للتطبيق الآخر
+  let pr=null;
+  if(SCRIPT_URL){const q0=queue().filter(x=>x.id!==r.id);q0.push(r);ls('tasmee_queue',q0);pr=post(r);}
   {const sp=waPhone(settings().sup); if(sp) window.open('https://wa.me/'+sp+'?text='+encodeURIComponent(supMsg(r)),'_blank'); else toast('رقم المشرف غير مضبوط في الجدول');}
   if(!SCRIPT_URL){toast('وضع التجربة: الملخص جاهز ولم يُرسل');openSummary();return;}
-  try{await post(r);toast('تم الإرسال للمشرف ✓');}
-  catch(e){const q=queue().filter(x=>x.id!==r.id);q.push(r);ls('tasmee_queue',q);toast('لا يوجد اتصال: حُفظت وستُرسل تلقائيًا');}
+  try{await pr;ls('tasmee_queue',queue().filter(x=>x.id!==r.id));toast('تم الإرسال للمشرف ✓');}
+  catch(e){toast('لا يوجد اتصال: حُفظت وستُرسل تلقائيًا');}
   showQueue(); openSummary();
 }
 window.addEventListener('online',flush); setTimeout(flush,2000);
