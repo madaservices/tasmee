@@ -209,6 +209,8 @@ th{color:#6b5420;font-weight:500}
     <button style="width:100%" onclick="menuAct(2)">إنهاء الجلسة بدون إرسال</button>
     <button style="width:100%" onclick="menuAct(1)">رجوع لقائمة الحلقة (تُحفظ الجلسة)</button>
     <button style="width:100%" onclick="goHome()">الصفحة الرئيسية (تُحفظ الجلسة)</button>
+    <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(8)">مسح هذا الوجه</button>
+    <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(9)">إعادة التسجيل من جديد</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(3)">الانتقال إلى وجه</button>
     <button class="light" style="width:100%;border:1px solid #b00020;color:#b00020" onclick="menuAct(4)">إلغاء الجلسة</button>
   </div>
@@ -369,7 +371,7 @@ function renderRoster(){
       '<div class="seg"><button class="'+(cls==='p'?'on p':'')+'" onclick="setSt('+i+',1)">حاضر</button>'+
       '<button class="'+(cls==='e'?'on e':'')+'" onclick="setSt('+i+',2)">معتذر</button>'+
       '<button class="'+(cls==='a'?'on a':'')+'" onclick="setSt('+i+',3)">غائب</button></div>'+
-      (cls==='p'?'<button class="go" onclick="actStudent('+i+')">'+(se?(se.sent?'فتح':'إكمال التسميع'):'ابدأ التسميع')+'</button>':'')+'</div>';
+      (cls==='p'?'<button class="go" onclick="actStudent('+i+')">'+(se?(se.sent?'فتح':'إكمال التسميع'):'ابدأ التسميع')+'</button>'+(se?'<button class="light go" style="border:1px solid #2e5e4e" onclick="redoStudent('+i+')">إعادة التسجيل من جديد</button>':''):'')+'</div>';
   }).join('')||'<div class="card">لا يوجد طلاب في هذه الحلقة</div>';
   $('rsum').textContent='حاضر '+c.p+' · معتذر '+c.e+' · غائب '+c.a;
   $('btnAtt').textContent=att.sent?'تم إرسال التحضير ✓':'إرسال التحضير';
@@ -388,12 +390,12 @@ function openStart(r){
   PENDING=r; $('startTitle').textContent='بداية تسميع '+r.student;
   $('from').value=''; $('fromS').value=''; rangeInfo(); $('startModal').classList.remove('hidden');
 }
-function closeStart(){$('startModal').classList.add('hidden');}
+function closeStart(){REDO=null;$('startModal').classList.add('hidden');}
 async function startSession(){
   const from=parseInt($('from').value);
   if(!(from>=1&&from<=604)){toast('اختر السورة أو اكتب رقم الوجه من 1 إلى 604');return;}
   const r=PENDING; if(!r) return;
-  S={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:today(),teacher:CTX.t,halaqa:CTX.h,student:r.student,phone:r.phone||'',
+  S={id:REDO||(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),date:today(),teacher:CTX.t,halaqa:CTX.h,student:r.student,phone:r.phone||'',
      from,to:from,cur:from,marks:{},ay:{},sent:false,key:skey(r.student)};
   closeStart(); saveSession(); await openReader();
 }
@@ -410,10 +412,29 @@ async function sendAtt(){
 }
 function sendBoth(){PENDSTU=true;sendSession();}
 function leaveReader(){cancelStop();showRoster();}
+let REDO=null;
+function clearPage(){
+  if(!confirm('مسح كل ما سُجّل في هذا الوجه؟')) return;
+  cancelStop(); delete S.marks[S.cur];
+  for(const l of PAGES[S.cur]) if(l.w) for(const x of l.w) if(S.ay) delete S.ay[x[1]];
+  if(S.stop&&S.stop.page===S.cur) delete S.stop;
+  S.sent=false; save(); showPage(S.cur); toast('تم مسح الوجه');
+}
+function redoFromReader(){
+  if(!confirm('بدء تسجيل جديد للطالب '+S.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
+  cancelStop(); REDO=S.id; openStart({student:S.student,phone:S.phone});
+}
+function redoStudent(i){
+  const r=RS[i], se=SESS[skey(r.student)]; if(!se) return;
+  if(!confirm('بدء تسجيل جديد للطالب '+r.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
+  REDO=se.id; openStart(r);
+}
 function menuAct(a){
   menuModal.classList.add('hidden');
   if(a===1){cancelStop();saveSession();showRoster();}
   else if(a===2){PENDACT=null;endSession();}
+  else if(a===8){clearPage();}
+  else if(a===9){redoFromReader();}
   else if(a>=5&&a<=7){PENDACT=a===5?'sup':a===6?'both':'stu';endSession();}
   else if(a===3){const v=parseInt(prompt('رقم الوجه'));
     if(!(v>=S.from&&v<=604)){toast('اكتب رقم وجه من '+S.from+' إلى 604');return;}
