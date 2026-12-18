@@ -131,8 +131,9 @@ th{color:#6b5420;font-weight:500}
 
 <!-- قائمة الحلقة والتحضير -->
 <div id="roster" class="hidden">
-  <div id="rtop"><button class="light" style="border:1px solid #2e5e4e" onclick="rosterBack()">رجوع</button><div class="who" id="rwho"></div><button class="gold" id="btnAtt" onclick="sendAtt()">إرسال التحضير</button></div>
+  <div id="rtop"><button class="light" style="border:1px solid #2e5e4e" onclick="rosterBack()">الرئيسية</button><div class="who" id="rwho"></div><button class="gold" id="btnAtt" onclick="sendAtt()">إرسال التحضير</button></div>
   <div id="rsum"></div>
+  <div style="text-align:center;margin:6px 0"><button class="light" style="border:1px solid #2e5e4e" onclick="clearAtt()">مسح التحضير</button></div>
   <div id="rlist"></div>
 </div>
 
@@ -141,7 +142,7 @@ th{color:#6b5420;font-weight:500}
   <div id="topbar">
     <div class="who" id="who"></div>
     <div class="tot">أخطاء <b id="te">0</b> · تنبيه <b id="tw">0</b></div>
-    <button class="light" id="btnMenu" onclick="menuModal.classList.remove('hidden')">&#8942;</button>
+    <button class="light" id="btnHome" onclick="goHome()">الرئيسية</button><button class="light" id="btnMenu" onclick="menuModal.classList.remove('hidden')">&#8942;</button>
   </div>
   <div id="wrap">
     <div id="sheet"><div id="frame">
@@ -177,6 +178,7 @@ th{color:#6b5420;font-weight:500}
       <button class="gold" onclick="sendBoth()">للمشرف والطالب معًا</button>
       <button class="light" style="border:1px solid #2e5e4e" onclick="sumModal.classList.add('hidden')">رجوع</button>
       <button class="light" style="border:1px solid #2e5e4e" onclick="sumModal.classList.add('hidden');leaveReader()">حفظ والرجوع للقائمة</button>
+      <button class="light" style="border:1px solid #2e5e4e" onclick="goHome()">الصفحة الرئيسية</button>
     </div>
     <div class="row hidden" id="viewActions">
       <button onclick="sumModal.classList.add('hidden')">عرض الأوجه</button>
@@ -197,6 +199,7 @@ th{color:#6b5420;font-weight:500}
     <button class="gold" style="width:100%" onclick="menuAct(7)">إنهاء وإرسال للطالب فقط</button>
     <button style="width:100%" onclick="menuAct(2)">إنهاء الجلسة بدون إرسال</button>
     <button style="width:100%" onclick="menuAct(1)">رجوع لقائمة الحلقة (تُحفظ الجلسة)</button>
+    <button style="width:100%" onclick="goHome()">الصفحة الرئيسية (تُحفظ الجلسة)</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(3)">الانتقال إلى وجه</button>
     <button class="light" style="width:100%;border:1px solid #b00020;color:#b00020" onclick="menuAct(4)">إلغاء الجلسة</button>
   </div>
@@ -329,6 +332,19 @@ function openRoster(){
   renderRoster();
 }
 function rosterBack(){ls('tasmee_ctx',null);$('roster').classList.add('hidden');$('setup').classList.remove('hidden');}
+function goHome(){
+  try{if(S){cancelStop();saveSession();}}catch(e){}
+  ['menuModal','sumModal','startModal'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});
+  $('reader').classList.add('hidden'); $('roster').classList.add('hidden'); $('setup').classList.remove('hidden');
+  ls('tasmee_ctx',null); window.scrollTo(0,0);
+}
+function clearAtt(){
+  if(!confirm('مسح التحضير وإعادة جميع الطلاب إلى غائب؟')) return;
+  const att=attGet(); let kept=0;
+  RS.forEach(r=>{if(att.s[r.student]){const se=SESS[skey(r.student)]; if(se&&!se.sent){kept++;return;} delete att.s[r.student];}});
+  att.sent=false; attPut(att); renderRoster();
+  toast(kept?'تم المسح، وبقي '+kept+' بجلسة مفتوحة':'تم مسح التحضير');
+}
 function showRoster(){STOPMODE=false;$('stopBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();window.scrollTo(0,0);}
 function renderRoster(){
   const seen={};
