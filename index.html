@@ -378,7 +378,7 @@ function renderRoster(){
 }
 function setSt(i,v){
   const r=RS[i], m=v===1?'present':v===2?'excused':'absent';
-  if(m!=='present'){const se=SESS[skey(r.student)];if(se&&!se.sent){toast('عنده جلسة تسميع مفتوحة، افتحها وألغِها أولًا');return;}}
+  if(m!=='present'){const k=skey(r.student),se=SESS[k];if(se){if(!confirm('سيتم حذف جلسة تسميع '+r.student+' وكل ما سُجّل فيها'+(se.sent?' (المرسل سابقًا يبقى في الجدول)':'')+'. هل تريد المتابعة؟')){renderRoster();return;}delete SESS[k];ls('tasmee_sessions',SESS);}}
   const att=attGet(); if(m==='absent') delete att.s[r.student]; else att.s[r.student]=m;
   att.sent=false; attPut(att); renderRoster();
 }
