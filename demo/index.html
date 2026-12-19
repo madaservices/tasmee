@@ -1,0 +1,19 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تجربة رسالة التسميع</title>
+<style>body{font-family:Tahoma,Arial,sans-serif;background:#d9cfb4;margin:0;color:#2e5e4e}.top{background:#2e5e4e;color:#f3ead0;padding:16px;text-align:center;font-size:20px;font-weight:bold}.box{margin:16px;background:#fbf5e3;border-radius:16px;padding:18px}label{display:block;margin:12px 0;font-size:18px}input[type=tel]{width:100%;font-size:20px;padding:12px;border:1px solid #2e5e4e;border-radius:10px;direction:ltr;text-align:center;box-sizing:border-box}button{width:100%;background:#2e5e4e;color:#fff;border:0;border-radius:12px;padding:16px;font-size:20px;margin-top:10px}pre{white-space:pre-wrap;background:#fff;border-radius:10px;padding:12px;font-family:inherit;font-size:16px}small{color:#6b5420}</style></head><body>
+<div class="top">تجربة رسالة نتيجة التسميع</div>
+<div class="box"><div>جلسة وهمية: الطالب عبدالله المثال، وجه ٥٨٢ (سورة النبأ)، خطآن.</div>
+<label>رقم جوالك (لا يُحفظ، يُستخدم لفتح الواتساب فقط)</label><input id="ph" type="tel" placeholder="05xxxxxxxx">
+<label><input type="checkbox" id="c1" checked> الوجه: رابط المصحف بالكلمات الحمراء</label>
+<label><input type="checkbox" id="c2" checked> الآية نصًّا: الكلمة الخاطئة عريضة</label>
+<button onclick="go()">إرسال للواتساب</button><small id="er"></small><h3>شكل الرسالة</h3><pre id="pv"></pre></div>
+<script>
+const link='https://madaservices.github.io/tasmee/?v='+encodeURIComponent('582.582|582:e3e9');
+function msg(){let m='السلام عليكم\nنتيجة تسميع عبدالله المثال\nمن سورة النبأ آية 1 إلى سورة النبأ آية 5\nالأخطاء: 2';
+if(document.getElementById('c2').checked)m+='\n\nالآيات التي وقع فيها الخطأ:\nسورة النبأ آية 2:\nعَنِ *ٱلنَّبَإِ* ٱلۡعَظِيمِ\n\nسورة النبأ آية 4:\n*كَلَّا* سَيَعۡلَمُونَ';
+if(document.getElementById('c1').checked)m+='\n\nمواضع الأخطاء ملوّنة في المصحف هنا:\n'+link;return m;}
+function pv(){document.getElementById('pv').textContent=msg();}
+document.getElementById('c1').onchange=document.getElementById('c2').onchange=pv;pv();
+function go(){let p=document.getElementById('ph').value.replace(/\D/g,'');if(p.startsWith('05'))p='966'+p.slice(1);else if(p.startsWith('5')&&p.length===9)p='966'+p;
+if(p.length<11){document.getElementById('er').textContent='اكتب الرقم صحيحًا';return;}
+window.open('https://wa.me/'+p+'?text='+encodeURIComponent(msg()),'_blank');}
+</script></body></html>
