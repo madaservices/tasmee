@@ -321,6 +321,16 @@ function initRange(){
 }
 function rangeInfo(){const a=+$('from').value;$('rangeInfo').textContent=(a>=1&&a<=604)?('تبدأ من سورة '+SURAHS[surahAt(a)-1]+' (وجه '+a+')'):'';}
 
+function ask(msg,withInput){return new Promise(res=>{
+  const o=document.createElement('div');o.className='modal';o.style.zIndex=20;o.style.alignItems='center';
+  const b=document.createElement('div');b.className='box';b.style.cssText='max-width:340px;border-radius:16px;margin:auto';
+  const m=document.createElement('div');m.style.cssText='text-align:center;margin-bottom:12px;line-height:1.7';m.textContent=msg;b.appendChild(m);
+  let inp=null;if(withInput){inp=document.createElement('input');inp.type='number';inp.inputMode='numeric';inp.style.marginBottom='10px';b.appendChild(inp);}
+  const row=document.createElement('div');row.className='row';row.style.marginTop='4px';
+  const y=document.createElement('button');y.textContent='نعم';const n=document.createElement('button');n.textContent='لا';n.className='light';n.style.border='1px solid #2e5e4e';
+  const done=v=>{const x=(withInput&&v)?inp.value:v;o.remove();res(x);};
+  y.onclick=()=>done(true);n.onclick=()=>done(false);row.appendChild(y);row.appendChild(n);b.appendChild(row);o.appendChild(b);document.body.appendChild(o);if(inp)inp.focus();});}
+function askNum(m){return ask(m,true).then(v=>v===false?NaN:parseInt(v));}
 /* ================= الجلسة ================= */
 // S.marks = { "رقم الوجه": { "رقم الكلمة": "warn" | "err" } }
 let S=null, VIEW=false;
@@ -347,8 +357,8 @@ function goHome(){
   $('reader').classList.add('hidden'); $('roster').classList.add('hidden'); $('setup').classList.remove('hidden');
   ls('tasmee_ctx',null); window.scrollTo(0,0);
 }
-function clearAtt(){
-  if(!confirm('مسح التحضير وإعادة جميع الطلاب إلى غائب؟')) return;
+async function clearAtt(){
+  if(!await ask('مسح التحضير وإعادة جميع الطلاب إلى غائب؟')) return;
   const att=attGet(); let kept=0;
   RS.forEach(r=>{if(att.s[r.student]){const se=SESS[skey(r.student)]; if(se&&!se.sent){kept++;return;} delete att.s[r.student];}});
   att.sent=false; attPut(att); renderRoster();
@@ -374,9 +384,9 @@ function renderRoster(){
   $('rsum').textContent='حاضر '+c.p+' · معتذر '+c.e+' · غائب '+c.a;
   
 }
-function setSt(i,v){
+async function setSt(i,v){
   const r=RS[i], m=v===1?'present':v===2?'excused':'absent';
-  if(m!=='present'){const k=skey(r.student),se=SESS[k];if(se){if(!confirm('سيتم حذف جلسة تسميع '+r.student+' وكل ما سُجّل فيها'+(se.sent?' (المرسل سابقًا يبقى في الجدول)':'')+'. هل تريد المتابعة؟')){renderRoster();return;}delete SESS[k];ls('tasmee_sessions',SESS);}}
+  if(m!=='present'){const k=skey(r.student),se=SESS[k];if(se){if(!await ask('سيتم حذف جلسة تسميع '+r.student+' وكل ما سُجّل فيها'+(se.sent?' (المرسل سابقًا يبقى في الجدول)':'')+'. هل تريد المتابعة؟')){renderRoster();return;}delete SESS[k];ls('tasmee_sessions',SESS);}}
   const att=attGet(); if(m==='absent') delete att.s[r.student]; else att.s[r.student]=m;
   att.sent=false; attPut(att); renderRoster();
 }
@@ -411,33 +421,33 @@ async function sendAtt(){
 function sendBoth(){PENDSTU=true;sendSession();}
 function leaveReader(){cancelStop();showRoster();}
 let REDO=null;
-function clearPage(){
-  if(!confirm('مسح كل ما سُجّل في هذا الوجه؟')) return;
+async function clearPage(){
+  if(!await ask('مسح كل ما سُجّل في هذا الوجه؟')) return;
   cancelStop(); delete S.marks[S.cur];
   for(const l of PAGES[S.cur]) if(l.w) for(const x of l.w) if(S.ay) delete S.ay[x[1]];
   if(S.stop&&S.stop.page===S.cur) delete S.stop;
   S.sent=false; save(); showPage(S.cur); toast('تم مسح الوجه');
 }
-function redoFromReader(){
-  if(!confirm('بدء تسجيل جديد للطالب '+S.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
+async function redoFromReader(){
+  if(!await ask('بدء تسجيل جديد للطالب '+S.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
   cancelStop(); REDO=S.id; openStart({student:S.student,phone:S.phone});
 }
-function redoStudent(i){
+async function redoStudent(i){
   const r=RS[i], se=SESS[skey(r.student)]; if(!se) return;
-  if(!confirm('بدء تسجيل جديد للطالب '+r.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
+  if(!await ask('بدء تسجيل جديد للطالب '+r.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
   REDO=se.id; openStart(r);
 }
-function menuAct(a){
+async function menuAct(a){
   menuModal.classList.add('hidden');
   if(a===1){cancelStop();saveSession();showRoster();}
   else if(a===2){PENDACT=null;endSession();}
   else if(a===8){clearPage();}
   else if(a===9){redoFromReader();}
   else if(a===5){PENDACT='sup';endSession();}
-  else if(a===3){const v=parseInt(prompt('رقم الوجه'));
+  else if(a===3){const v=await askNum('رقم الوجه');
     if(!(v>=S.from&&v<=604)){toast('اكتب رقم وجه من '+S.from+' إلى 604');return;}
     delete S.stop; showPage(v);}
-  else if(a===4){if(confirm('إلغاء جلسة '+S.student+' وحذف كل ما سُجّل فيها؟')){delete SESS[S.key];ls('tasmee_sessions',SESS);S=null;showRoster();}}
+  else if(a===4){if(await ask('إلغاء جلسة '+S.student+' وحذف كل ما سُجّل فيها؟')){delete SESS[S.key];ls('tasmee_sessions',SESS);S=null;showRoster();}}
 }
 
 async function openReader(){
