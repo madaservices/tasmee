@@ -1,0 +1,48 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تجربة تسميع المتون</title>
+<style>body{font-family:Tahoma,Arial,sans-serif;background:#d9cfb4;margin:0;color:#2e5e4e}.top{background:#2e5e4e;color:#f3ead0;padding:14px;text-align:center;font-size:19px;font-weight:bold}.box{margin:12px;background:#fbf5e3;border-radius:16px;padding:14px}select,input[type=tel]{width:100%;font-size:18px;padding:10px;border:1px solid #2e5e4e;border-radius:10px;box-sizing:border-box;background:#fff}input[type=tel]{direction:ltr;text-align:center}button{width:100%;background:#2e5e4e;color:#fff;border:0;border-radius:12px;padding:14px;font-size:19px;margin-top:10px}button.l{background:#fff;color:#2e5e4e;border:1px solid #2e5e4e}
+.u{background:#fff;border-radius:12px;padding:12px;margin:10px 0;font-family:'Traditional Arabic','Amiri','Scheherazade New',serif;font-size:27px;line-height:2.1}.n{font-size:15px;color:#6b5420;font-family:Tahoma}
+.w{cursor:pointer;padding:0 2px;border-radius:6px}.w.e{background:#f4c4c0;color:#b3261e;font-weight:bold;font-size:31px}
+pre{white-space:pre-wrap;background:#fff;border-radius:10px;padding:12px;font-family:inherit;font-size:16px}label{display:block;margin:10px 0;font-size:17px}h3{margin:8px 0}.hd{font-size:23px;font-weight:bold;text-align:center;margin:8px 0}.hid{display:none}</style></head><body>
+<div class="top">تجربة تسميع المتون</div>
+<div class="box"><div style="font-size:15px;margin-bottom:6px">مختصر الأذكار والآداب (أول خمسة أبواب). المس الكلمة التي أخطأ فيها الطالب، ولمسة ثانية تلغيها.</div><select id="ch"></select></div>
+<div class="box" id="rd"></div>
+<div class="box"><button onclick="fin()">إنهاء وعرض النتيجة</button>
+<div id="res" class="hid"><h3>النتيجة</h3><div id="cnt"></div>
+<label>الطالب: <input id="st" style="width:60%;font-size:17px;padding:6px" value="عبدالله المثال"></label>
+<label><input type="checkbox" id="c2" checked onchange="pv()"> الأخطاء نصًّا (الكلمة الخاطئة عريضة)</label>
+<pre id="pv"></pre>
+<label>رقم جوالك (لا يُحفظ)</label><input id="ph" type="tel" placeholder="05xxxxxxxx"><button onclick="go()">إرسال للواتساب</button><small id="er"></small></div></div>
+<script>
+const CH=[
+{t:'فضل طلب العلم',u:[
+['١','قَالَ النَّبِيُّ ﷺ: «مَنْ سَلَكَ طَرِيقاً يَلْتَمِسُ فِيهِ عِلْماً؛ سَهَّلَ اللَّهُ لَهُ بِهِ طَرِيقاً إِلَى الجَنَّةِ».'],
+['٢','قَالَ النَّبِيُّ ﷺ: «مَنْ يُرِدِ اللَّهُ بِهِ خَيْراً؛ يُفَقِّهْهُ فِي الدِّينِ».'],
+['٣','قَالَ النَّبِيُّ ﷺ: «إِذَا مَاتَ الإِنْسَانُ ٱنْقَطَعَ عَنْهُ عَمَلُهُ إِلَّا مِنْ ثَلَاثَةٍ: إِلَّا مِنْ صَدَقَةٍ جَارِيَةٍ، أَوْ عِلْمٍ يُنْتَفَعُ بِهِ، أَوْ وَلَدٍ صَالِحٍ يَدْعُو لَهُ».']]},
+{t:'فضل تعلم القرآن',u:[
+['١','قَالَ النَّبِيُّ ﷺ: «خَيْرُكُمْ مَنْ تَعَلَّمَ القُرْآنَ وَعَلَّمَهُ».'],
+['٢','قَالَ النَّبِيُّ ﷺ: «مَثَلُ الَّذِي يَقْرَأُ القُرْآنَ وَهُوَ حَافِظٌ لَهُ مَعَ السَّفَرَةِ الكِرَامِ البَرَرَةِ، وَمَثَلُ الَّذِي يَقْرَأُ وَهُوَ يَتَعَاهَدُهُ وَهُوَ عَلَيْهِ شَدِيدٌ؛ فَلَهُ أَجْرَانِ».'],
+['٣','قَالَ النَّبِيُّ ﷺ: «ٱقْرَؤُوا القُرْآنَ؛ فَإِنَّهُ يَأْتِي يَوْمَ القِيَامَةِ شَفِيعاً لِأَصْحَابِهِ».']]},
+{t:'فضل الذكر',u:[
+['١','قَالَ النَّبِيُّ ﷺ: «مَثَلُ الَّذِي يَذْكُرُ رَبَّهُ وَالَّذِي لَا يَذْكُرُ رَبَّهُ، مَثَلُ الحَيِّ وَالمَيِّتِ».'],
+['٢','قَالَ النَّبِيُّ ﷺ: «يَقُولُ اللَّهُ تَعَالَى: أَنَا عِنْدَ ظَنِّ عَبْدِي بِي، وَأَنَا مَعَهُ إِذَا ذَكَرَنِي، فَإِنْ ذَكَرَنِي فِي نَفْسِهِ ذَكَرْتُهُ فِي نَفْسِي، وَإِنْ ذَكَرَنِي فِي مَلَأٍ ذَكَرْتُهُ فِي مَلَأٍ خَيْرٍ مِنْهُمْ».'],
+['٣','قَالَ النَّبِيُّ ﷺ: «سَبَقَ المُفَرِّدُونَ، قَالُوا: وَمَا المُفَرِّدُونَ يَا رَسُولَ اللَّهِ؟ قَالَ: الذَّاكِرُونَ اللَّهَ كَثِيراً، وَالذَّاكِرَاتُ».']]},
+{t:'فضل مجالس الذكر',u:[
+['','قَالَ النَّبِيُّ ﷺ: «وَمَا ٱجْتَمَعَ قَوْمٌ فِي بَيْتٍ مِنْ بُيُوتِ اللَّهِ، يَتْلُونَ كِتَابَ اللَّهِ، وَيَتَدَارَسُونَهُ بَيْنَهُمْ؛ إِلَّا نَزَلَتْ عَلَيْهِمُ السَّكِينَةُ، وَغَشِيَتْهُمُ الرَّحْمَةُ، وَحَفَّتْهُمُ المَلَائِكَةُ، وَذَكَرَهُمُ اللَّهُ فِيمَنْ عِنْدَهُ».']]},
+{t:'دخول الخلاء',u:[
+['','كَانَ النَّبِيُّ ﷺ إِذَا دَخَلَ الخَلَاءَ قَالَ: «اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الخُبُثِ وَالخَبَائِثِ».']]}];
+let cur=0,M={};
+const $=i=>document.getElementById(i);
+$('ch').innerHTML=CH.map((c,i)=>'<option value="'+i+'">['+(i+1)+'] '+c.t+'</option>').join('');
+$('ch').onchange=()=>{cur=+$('ch').value;M={};$('res').className='hid';draw();};
+function draw(){const c=CH[cur];$('rd').innerHTML='<div class="hd">'+c.t+'</div>'+c.u.map((u,i)=>'<div class="u">'+(u[0]?'<span class="n">'+u[0]+' ـ </span>':'')+u[1].split(' ').map((w,j)=>'<span class="w'+(M[i+'_'+j]?' e':'')+'" onclick="tg('+i+','+j+')">'+w+'</span>').join(' ')+'</div>').join('');}
+function tg(i,j){const k=i+'_'+j;if(M[k])delete M[k];else M[k]=1;draw();}
+function items(){const c=CH[cur],o=[];c.u.forEach((u,i)=>{const ws=u[1].split(' ');const ix=ws.map((w,j)=>M[i+'_'+j]?j:-1).filter(x=>x>=0);if(ix.length)o.push({n:u[0],t:ws.map((w,j)=>ix.includes(j)?'*'+w+'*':w).join(' ')});});return o;}
+function msg(){const o=items();let m='السلام عليكم\nنتيجة تسميع '+$('st').value+'\nمتن: مختصر الأذكار والآداب — '+CH[cur].t+'\nالأخطاء: '+Object.keys(M).length;
+if(!o.length)return m+'\n\nما شاء الله، تسميع بلا أخطاء';
+if($('c2').checked)m+='\n\nمواضع الخطأ:\n'+o.map(x=>(x.n?'الحديث '+x.n+':\n':'')+x.t).join('\n\n');return m;}
+function pv(){$('pv').textContent=msg();}
+function fin(){$('cnt').textContent='عدد الكلمات الخاطئة: '+Object.keys(M).length;$('res').className='';pv();$('st').oninput=pv;$('res').scrollIntoView();}
+function go(){let p=$('ph').value.replace(/\D/g,'');if(p.startsWith('05'))p='966'+p.slice(1);else if(p.startsWith('5')&&p.length===9)p='966'+p;
+if(p.length<11){$('er').textContent='اكتب الرقم صحيحًا';return;}window.open('https://wa.me/'+p+'?text='+encodeURIComponent(msg()),'_blank');}
+draw();
+</script></body></html>
