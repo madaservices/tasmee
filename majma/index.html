@@ -346,7 +346,7 @@ async function fetchStatus(){
     const r=await fetch(SCRIPT_URL+'?action=status&d='+today()); const j=await r.json();
     if(!j.ok||!j.rows) return false;
     const m={}; j.rows.forEach(x=>{m[x.t+'|'+x.h+'|'+x.s]=x;}); SRV=m; SRVOK=true; const am={}; (j.att||[]).forEach(x=>{am[x.t+'|'+x.h+'|'+x.s]=ST_AR[x.st]||'absent';}); SRVATT=am;
-    if(!$('roster').classList.contains('hidden')) renderRoster();
+    if(!$('roster').classList.contains('hidden')){ renderRoster(); const aa=attGet(); if(!aa.sent&&Object.keys(aa.s).length&&RS.length) sendAtt(); }
     return true;
   }catch(e){return false;}
 }
