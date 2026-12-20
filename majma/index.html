@@ -336,6 +336,20 @@ function askNum(m){return ask(m,true).then(v=>v===false?NaN:parseInt(v));}
 let S=null, VIEW=false;
 function save(){if(!VIEW) saveSession();}
 let CTX={t:'',h:''}, RS=[], PENDING=null;
+let SRV={}, SRVATT={}, SRVOK=false, ATT_T=null;
+const ST_AR={'حاضر':'present','معتذر':'excused','غائب':'absent'};
+function effSt(att,student){return att.s[student]||SRVATT[CTX.t+'|'+CTX.h+'|'+student]||'absent';}
+function tmShort(t){const m=String(t||'').match(/(\d+:\d+):\d+\s*(\S+)/);return m?m[1]+' '+m[2]:'';}
+async function fetchStatus(){
+  if(!SCRIPT_URL||SCRIPT_URL.indexOf('__')===0) return false;
+  try{
+    const r=await fetch(SCRIPT_URL+'?action=status&d='+today()); const j=await r.json();
+    if(!j.ok||!j.rows) return false;
+    const m={}; j.rows.forEach(x=>{m[x.t+'|'+x.h+'|'+x.s]=x;}); SRV=m; SRVOK=true; const am={}; (j.att||[]).forEach(x=>{am[x.t+'|'+x.h+'|'+x.s]=ST_AR[x.st]||'absent';}); SRVATT=am;
+    if(!$('roster').classList.contains('hidden')) renderRoster();
+    return true;
+  }catch(e){return false;}
+}
 let SESS=ls('tasmee_sessions')||{};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function skey(st){return today()+'|'+CTX.t+'|'+CTX.h+'|'+st;}
@@ -348,7 +362,7 @@ function openRoster(){
   if(!t||!hh){toast('اختر المعلم والحلقة');return;}
   CTX={t,h:hh}; ls('tasmee_ctx',CTX); ls('tasmee_sel',{t,h:hh});
   $('setup').classList.add('hidden'); $('reader').classList.add('hidden'); $('roster').classList.remove('hidden');
-  renderRoster();
+  renderRoster(); fetchStatus();
 }
 function rosterBack(){ls('tasmee_ctx',null);$('roster').classList.add('hidden');$('setup').classList.remove('hidden');}
 function goHome(){
@@ -360,21 +374,25 @@ function goHome(){
 async function clearAtt(){
   if(!await ask('مسح التحضير وإعادة جميع الطلاب إلى غائب؟')) return;
   const att=attGet(); let kept=0;
-  RS.forEach(r=>{if(att.s[r.student]){const se=SESS[skey(r.student)]; if(se&&!se.sent){kept++;return;} delete att.s[r.student];}});
-  att.sent=false; attPut(att); renderRoster();
+  RS.forEach(r=>{{const se=SESS[skey(r.student)]; if(se&&!se.sent){kept++;return;}} att.s[r.student]='absent';});
+  att.sent=false; attPut(att); renderRoster(); schedAtt();
   toast(kept?'تم المسح، وبقي '+kept+' بجلسة مفتوحة':'تم مسح التحضير');
 }
-function showRoster(){STOPMODE=false;$('stopBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();window.scrollTo(0,0);}
+function showRoster(){STOPMODE=false;$('stopBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();fetchStatus();window.scrollTo(0,0);}
 function renderRoster(){
   const seen={};
   RS=(LISTS.rows||[]).filter(r=>r.teacher===CTX.t&&r.halaqa===CTX.h&&!seen[r.student]&&(seen[r.student]=1));
   const att=attGet(); const c={p:0,e:0,a:0};
   $('rwho').innerHTML=esc(CTX.h)+'<br><small>'+esc(CTX.t)+' — '+today()+'</small>';
   $('rlist').innerHTML=RS.map((r,i)=>{
-    const v=att.s[r.student]||'absent'; const cls=v==='present'?'p':v==='excused'?'e':'a'; c[cls]++;
+    const v=effSt(att,r.student); const cls=v==='present'?'p':v==='excused'?'e':'a'; c[cls]++;
     const se=SESS[skey(r.student)]; let info='';
-    if(se){const sc=(se.lastErr==null?'':' — أخطاء '+se.lastErr);
-      info=se.sent?('تم الحفظ ✓'+sc):(se.lastStop?('انتهى ولم يُحفظ'+sc):('جلسة مفتوحة — الوجه '+se.cur));}
+    const sv=SRV[CTX.t+'|'+CTX.h+'|'+r.student];
+    if(sv){info='<b style="color:#1b6b3a">وصلت للجدول ✓ '+tmShort(sv.tm)+' — أخطاء '+sv.e+'</b>';}
+    else if(se){const sc=(se.lastErr==null?'':' — أخطاء '+se.lastErr);
+      if(se.sent){const inq=queue().some(q=>q.id===se.id);
+        info=inq?'<b style="color:#b00020">لم تصل للجدول بعد — افتح الصفحة والإنترنت يعمل'+sc+'</b>':(SRVOK?'<b style="color:#b00020">أُرسلت ولم تظهر في الجدول بعد'+sc+'</b>':'أُرسلت'+sc);}
+      else info=(se.lastStop?('انتهى ولم يُحفظ'+sc):('جلسة مفتوحة — الوجه '+se.cur));}
     return '<div class="rrow '+cls+'"><div class="rname" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><span>'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</span></div>'+
       '<div class="seg"><button class="'+(cls==='p'?'on p':'')+'" onclick="setSt('+i+',1)">حاضر</button>'+
       '<button class="'+(cls==='e'?'on e':'')+'" onclick="setSt('+i+',2)">معتذر</button>'+
@@ -387,8 +405,8 @@ function renderRoster(){
 async function setSt(i,v){
   const r=RS[i], m=v===1?'present':v===2?'excused':'absent';
   if(m!=='present'){const k=skey(r.student),se=SESS[k];if(se){if(!await ask('سيتم حذف جلسة تسميع '+r.student+' وكل ما سُجّل فيها'+(se.sent?' (المرسل سابقًا يبقى في الجدول)':'')+'. هل تريد المتابعة؟')){renderRoster();return;}delete SESS[k];ls('tasmee_sessions',SESS);}}
-  const att=attGet(); if(m==='absent') delete att.s[r.student]; else att.s[r.student]=m;
-  att.sent=false; attPut(att); renderRoster();
+  const att=attGet(); att.s[r.student]=m;
+  att.sent=false; attPut(att); renderRoster(); schedAtt();
 }
 function actStudent(i){
   const r=RS[i], se=SESS[skey(r.student)];
@@ -408,15 +426,15 @@ async function startSession(){
   closeStart(); saveSession(); await openReader();
 }
 async function resumeSession(student){S=SESS[skey(student)]; if(S){S.ay=S.ay||{};await openReader();}}
+function schedAtt(){clearTimeout(ATT_T);ATT_T=setTimeout(sendAtt,1500);}
 async function sendAtt(){
   const att=attGet();
-  const rows=RS.map(r=>({student:r.student,status:att.s[r.student]||'absent'}));
-  const r={type:'attendance',id:'att-'+attKey(),key:ls('tasmee_code')||'',date:today(),teacher:CTX.t,halaqa:CTX.h,rows};
+  const rows=RS.map(r=>({student:r.student,status:effSt(att,r.student)}));
+  const r={type:'att',id:'att-'+attKey(),date:today(),teacher:CTX.t,halaqa:CTX.h,rows};
   att.sent=true; attPut(att);
-  if(!SCRIPT_URL){toast('وضع التجربة: التحضير جاهز ولم يُرسل');renderRoster();return;}
-  try{await post(r);toast('تم إرسال التحضير ✓');}
-  catch(e){const q=queue().filter(x=>x.id!==r.id);q.push(r);ls('tasmee_queue',q);toast('لا يوجد اتصال: ستُرسل تلقائيًا');}
-  renderRoster();
+  if(!SCRIPT_URL) return;
+  try{await post(r);}
+  catch(e){const q=queue().filter(x=>x.id!==r.id);q.push(r);ls('tasmee_queue',q);toast('لا يوجد اتصال: سيُرسل التحضير تلقائيًا');}
 }
 function sendBoth(){PENDSTU=true;sendSession();}
 function leaveReader(){cancelStop();showRoster();}
@@ -638,7 +656,7 @@ async function post(r){
 async function flush(){
   if(!SCRIPT_URL) return; const q=queue(); if(!q.length) return;
   const rest=[]; for(const r of q){try{await post(r);}catch(e){rest.push(r);}}
-  ls('tasmee_queue',rest); showQueue(); if(q.length>rest.length) toast('تم إرسال '+(q.length-rest.length)+' جلسة محفوظة');
+  ls('tasmee_queue',rest); showQueue(); if(q.length>rest.length) toast('تم إرسال '+(q.length-rest.length)+' جلسة محفوظة'); setTimeout(fetchStatus,3000);
 }
 function waPhone(p){let ph=String(p||'').replace(/\D/g,''); if(ph.startsWith('05')) ph='966'+ph.slice(1); else if(ph.startsWith('5')&&ph.length===9) ph='966'+ph; return ph;}
 function supMsg(r){
@@ -648,18 +666,18 @@ function supMsg(r){
     '\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+(det?'\n\n'+det:'')+'\n\nالمصحف الملوّن:\n'+link;
 }
 let PENDSTU=false;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){setTimeout(flush,800);} if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){setTimeout(flush,800);setTimeout(fetchStatus,1500);} if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
 async function sendSession(){
   const r=summary(); r.ts=S.stopTs||Date.now();
   if(!S.stop){toast('حدّد موضع الوقوف أولًا: اضغط «إنهاء»');return;}
   S.sent=true; save();
   if(!SCRIPT_URL||SCRIPT_URL.indexOf('__')===0){toast('وضع التجربة: لم يُحفظ في الجدول');openSummary();return;}
   const q0=queue().filter(x=>x.id!==r.id);q0.push(r);ls('tasmee_queue',q0);
-  try{await post(r);ls('tasmee_queue',queue().filter(x=>x.id!==r.id));toast('تم حفظ الجلسة في الجدول ✓');}
+  try{await post(r);ls('tasmee_queue',queue().filter(x=>x.id!==r.id));toast('أُرسلت… جارٍ التأكد من وصولها');setTimeout(async()=>{const ok=await fetchStatus();const k=CTX.t+'|'+CTX.h+'|'+r.student;if(ok&&SRV[k]&&SRV[k].id===r.id)toast('وصلت الجلسة إلى الجدول ✓');else if(ok)toast('لم تظهر بعد في الجدول، انتظر قليلًا ثم افتح القائمة');},4000);}
   catch(e){toast('لا يوجد اتصال: حُفظت وستُرسل تلقائيًا');}
   showQueue(); openSummary();
 }
-window.addEventListener('online',flush); setTimeout(flush,2000);
+window.addEventListener('online',flush); setTimeout(flush,2000); setTimeout(fetchStatus,2500); setInterval(()=>{if(!document.hidden&&!$('roster').classList.contains('hidden'))fetchStatus();},30000);
 
 /* ================= رابط الطالب ================= */
 // الصيغة: v=من.إلى|وجه:أكواد  (e خطأ، w تنبيه، ثم رقم الكلمة بنظام 36)
