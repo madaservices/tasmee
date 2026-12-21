@@ -64,6 +64,7 @@ select,input{font-family:inherit;font-size:16px;padding:10px;border:1px solid #c
 #rsum{text-align:center;color:#6b5420;font-size:13px;margin:6px 0 10px}
 #btnMenu{padding:4px 12px;font-size:20px;line-height:1}
 #frame.redpage{border-color:#e53935;outline-color:#e53935;background:#fdecea;box-shadow:inset 0 0 0 4px rgba(229,57,53,.35)}
+#beginBar{background:#2e5e4e;color:#fff;padding:8px;display:flex;gap:8px;align-items:center;font-size:14px}#beginBar span{flex:1}#beginBar button{background:#fff;color:#2e5e4e;font-weight:bold}
 #stopBar{background:#c9a44c;color:#fff;padding:8px;display:flex;gap:8px;align-items:center;font-size:14px}#stopBar span{flex:1}
 #page{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6b5420;font-size:15px}
@@ -145,6 +146,7 @@ th{color:#6b5420;font-weight:500}
     </div></div>
     <div id="loading" class="hidden">جاري تحميل الوجه...</div>
   </div>
+  <div id="beginBar" class="hidden"><span>اضغط مطولًا على آية البداية، أو اضغط الزر لتبدأ من أول الوجه</span><button onclick="beginHere()">بداية التسميع من هذا الوجه</button></div>
   <div id="stopBar" class="hidden"><span>اضغط على آخر آية قرأها الطالب</span><button class="light" onclick="stopPage()">نهاية هذا الوجه</button><button class="light" onclick="cancelStop()">إلغاء</button></div>
   <div id="bottombar">
     <button class="light" id="btnNext" onclick="go(1)">التالي</button>
@@ -191,6 +193,7 @@ th{color:#6b5420;font-weight:500}
     <button style="width:100%" onclick="goHome()">الصفحة الرئيسية (تُحفظ الجلسة)</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(8)">مسح هذا الوجه</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(9)">إعادة التسجيل من جديد</button>
+    <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(7)">تغيير بداية التسميع</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(3)">الانتقال إلى وجه</button>
     <button class="light" style="width:100%;border:1px solid #b00020;color:#b00020" onclick="menuAct(4)">إلغاء الجلسة</button>
   </div>
@@ -378,7 +381,7 @@ async function clearAtt(){
   att.sent=false; attPut(att); renderRoster(); schedAtt();
   toast(kept?'تم المسح، وبقي '+kept+' بجلسة مفتوحة':'تم مسح التحضير');
 }
-function showRoster(){STOPMODE=false;$('stopBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();fetchStatus();window.scrollTo(0,0);}
+function showRoster(){STOPMODE=false;$('stopBar').classList.add('hidden');$('beginBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();fetchStatus();window.scrollTo(0,0);}
 function renderRoster(){
   const seen={};
   RS=(LISTS.rows||[]).filter(r=>r.teacher===CTX.t&&r.halaqa===CTX.h&&!seen[r.student]&&(seen[r.student]=1));
@@ -422,8 +425,27 @@ async function startSession(){
   if(!(from>=1&&from<=604)){toast('اختر السورة أو اكتب رقم الوجه من 1 إلى 604');return;}
   const r=PENDING; if(!r) return;
   S={id:REDO||(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),date:today(),teacher:CTX.t,halaqa:CTX.h,student:r.student,phone:'',
-     from,to:from,cur:from,marks:{},ay:{},sent:false,key:skey(r.student)};
+     from,base:from,begun:false,to:from,cur:from,marks:{},ay:{},sent:false,key:skey(r.student)};
   closeStart(); saveSession(); await openReader();
+}
+function begun(){return !S||S.begun!==false;}
+function syncBegin(){const b=$('beginBar'); b.classList.toggle('hidden',VIEW||begun()); layout();}
+async function applyStart(p,ay){
+  const was=!!S.wasBegun; const lost=[];
+  for(let q=S.from;q<p;q++){ if(S.marks[q]&&Object.keys(S.marks[q]).length) lost.push(q); }
+  if(was&&lost.length&&!await ask('تغيير البداية إلى الوجه '+p+' يحذف العلامات المسجّلة قبله. المتابعة؟')) return false;
+  if(was) for(let q=S.from;q<p;q++){ delete S.marks[q]; if(PAGES[q]) for(const l of PAGES[q]) if(l.w) for(const x of l.w) if(S.ay) delete S.ay[x[1]]; }
+  S.to=was?Math.max(S.to||p,p):p; S.from=p; S.startAyah=ay||''; S.begun=true; delete S.wasBegun;
+  if(S.stop&&S.stop.page<p) delete S.stop;
+  S.sent=false; save(); syncBegin(); await showPage(S.cur);
+  toast(ay?('بدأ التسميع من '+ayLabel(ay)):('بدأ التسميع من الوجه '+S.cur));
+  return true;
+}
+function beginHere(){applyStart(S.cur,'');}
+function changeStart(){
+  if(!begun()){toast('اختر البداية: اضغط الزر أو اضغط مطولًا على الآية');return;}
+  S.wasBegun=true; S.begun=false; S.sent=false; save(); syncBegin(); showPage(S.cur);
+  toast('اختر البداية من جديد');
 }
 async function resumeSession(student){S=SESS[skey(student)]; if(S){S.ay=S.ay||{};await openReader();}}
 function schedAtt(){clearTimeout(ATT_T);ATT_T=setTimeout(sendAtt,1500);}
@@ -460,10 +482,11 @@ async function menuAct(a){
   if(a===1){cancelStop();saveSession();showRoster();}
   else if(a===2){PENDACT=null;endSession();}
   else if(a===8){clearPage();}
+  else if(a===7){changeStart();}
   else if(a===9){redoFromReader();}
   else if(a===5){PENDACT='sup';endSession();}
   else if(a===3){const v=await askNum('رقم الوجه');
-    if(!(v>=S.from&&v<=604)){toast('اكتب رقم وجه من '+S.from+' إلى 604');return;}
+    const lo=S.base||S.from; if(!(v>=lo&&v<=604)){toast('اكتب رقم وجه من '+lo+' إلى 604');return;}
     delete S.stop; showPage(v);}
   else if(a===4){if(await ask('إلغاء جلسة '+S.student+' وحذف كل ما سُجّل فيها؟')){delete SESS[S.key];ls('tasmee_sessions',SESS);S=null;showRoster();}}
 }
@@ -474,17 +497,18 @@ async function openReader(){
   $('setup').classList.add('hidden'); $('roster').classList.add('hidden'); $('reader').classList.remove('hidden');
   $('who').innerHTML=VIEW?('تسميع '+S.student):(S.student+'<br><small>'+S.teacher+' — '+S.halaqa+'</small>');
   if(VIEW){$('btnEnd').textContent='الملخص';} $('btnEnd').style.display=VIEW?'':'none'; $('btnMenu').style.display=VIEW?'none':'';
+  syncBegin();
   await showPage(S.cur);
   // تحميل باقي أوجه الجلسة مسبقًا حتى لا يتعطل التسميع إذا ضعف الاتصال
   if(VIEW)pagesList().forEach(p=>fetchFont(p).catch(()=>{}));
 }
-function pagesList(){if(VIEW) return S.list; const a=[];for(let p=S.from;p<=604;p++)a.push(p);return a;}
+function pagesList(){if(VIEW) return S.list; const a=[];for(let p=(S.base||S.from);p<=604;p++)a.push(p);return a;}
 
 /* ================= رسم الوجه ================= */
 async function showPage(p){
-  S.cur=p; if(!VIEW)S.to=Math.max(S.to||S.from,p); save();
+  S.cur=p; if(!VIEW&&begun())S.to=Math.max(S.to||S.from,p); save();
   const list=pagesList(), i=list.indexOf(p);
-  $('pNum').textContent=p; $('pPos').textContent=VIEW?('('+(i+1)+' من '+list.length+')'):('(الوجه '+(i+1)+' من الجلسة)');
+  $('pNum').textContent=p; $('pPos').textContent=VIEW?('('+(i+1)+' من '+list.length+')'):(!begun()?'(تصفّح — لم يبدأ التسميع)':(p<S.from?'(قبل بداية التسميع)':'(الوجه '+(p-S.from+1)+' من الجلسة'+(p===S.from&&S.startAyah?' — من آية '+S.startAyah.split(':')[1]:'')+')'));
   $('btnPrev').disabled=i<=0; $('btnNext').disabled=i>=list.length-1;
   $('loading').classList.remove('hidden'); $('sheet').style.visibility='hidden';
   try{
@@ -560,13 +584,14 @@ pgEl.addEventListener('pointerdown',e=>{
   LPfired=false; clearTimeout(LP);
   if(VIEW||STOPMODE) return; const g=e.target.closest('.g'); if(!g) return;
   LPx=e.clientX; LPy=e.clientY;
-  LP=setTimeout(()=>{LPfired=true;toggleAyah(g.dataset.a);},550);
+  LP=setTimeout(()=>{LPfired=true;if(!begun()){applyStart(S.cur,g.dataset.a);return;}toggleAyah(g.dataset.a);},550);
 });
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>pgEl.addEventListener(ev,()=>clearTimeout(LP)));
 pgEl.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-LPx)>12||Math.abs(e.clientY-LPy)>12)clearTimeout(LP);});
 // الضغطة الأولى أصفر (تنبيه)، الثانية أحمر (خطأ)، الثالثة بدون لون
 pgEl.addEventListener('click',e=>{
   if(VIEW) return;
+  if(!begun()){if(e.target.closest('.g'))toast('حدّد بداية التسميع أولًا: اضغط مطولًا على آية البداية أو اضغط الزر');return;}
   if(STOPMODE){const g0=e.target.closest('.g');if(g0)finishAt(g0.dataset.a);return;}
   if(LPfired){LPfired=false;return;}
   const g=e.target.closest('.g'); if(!g) return;
@@ -589,7 +614,7 @@ function ayCmp(a,b){const x=a.split(':').map(Number),y=b.split(':').map(Number);
 function ayAfter(k){return !!(S.stop&&ayCmp(k,S.stop.ayah)>0);}
 function ayLabel(k){return k?SURAHS[k.split(':')[0]-1]+' آية '+k.split(':')[1]:'';}
 function firstAyahOf(p){for(const l of PAGES[p])if(l.w)return l.w[0][1];return '';}
-function endSession(){if(VIEW){openSummary();return;}STOPMODE=true;$('stopBar').classList.remove('hidden');layout();}
+function endSession(){if(VIEW){openSummary();return;}if(!begun()){toast('حدّد بداية التسميع أولًا');return;}STOPMODE=true;$('stopBar').classList.remove('hidden');layout();}
 function cancelStop(){STOPMODE=false;PENDACT=null;$('stopBar').classList.add('hidden');layout();}
 function finishAt(ayah){const act=PENDACT;S.stop={page:S.cur,ayah};S.stopTs=Date.now();setLast(ayah);S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();
   if(act==='stu')sendToStudent(); else if(act==='sup')sendSession(); else if(act==='both')sendBoth();}
@@ -632,7 +657,7 @@ function summary(){
   const errs=Object.values(eg).map(o=>{o.w=o.all?'all':Object.keys(o.ws).map(Number).sort((x,y)=>x-y);delete o.ws;delete o.all;return o;}).sort((a,b)=>a.page-b.page||ayCmp(a.ayah,b.ayah));
   const n=S.to-S.from+1;
   return{id:S.id,date:S.date,teacher:S.teacher,halaqa:S.halaqa,student:S.student,from:S.from,to:S.to,pages:n,
-    startAyah:firstAyahOf(S.from),stopAyah:S.stop?S.stop.ayah:'',stopPage:S.stop?S.stop.page:S.to,errors:t.e+t.a,warnings:0,ayahErrors:t.a,detail,errs};
+    startAyah:S.startAyah||firstAyahOf(S.from),stopAyah:S.stop?S.stop.ayah:'',stopPage:S.stop?S.stop.page:S.to,errors:t.e+t.a,warnings:0,ayahErrors:t.a,detail,errs};
 }
 function openSummary(){
   const r=summary();
