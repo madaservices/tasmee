@@ -248,7 +248,7 @@ const fontDone={};
 async function fetchFont(p){
   if(fontDone[p]) return fontDone[p];
   fontDone[p]=(async()=>{
-    let cache=null; try{cache=await caches.open('tasmee-fonts-v2');}catch(e){}
+    let cache=null; try{cache=await caches.open('tasmee-fonts-v3');}catch(e){}
     const key='font-'+p;
     let buf=null;
     if(cache){const hit=await cache.match(key); if(hit) buf=await hit.arrayBuffer();}
