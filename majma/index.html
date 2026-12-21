@@ -194,7 +194,8 @@ th{color:#6b5420;font-weight:500}
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(8)">مسح هذا الوجه</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(9)">إعادة التسجيل من جديد</button>
     <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(7)">تغيير بداية التسميع</button>
-    <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(3)">الانتقال إلى وجه</button>
+    <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(10)">إنهاء هذا المقطع والانتقال لسورة أخرى</button>
+    <button class="light" style="width:100%;border:1px solid #2e5e4e" onclick="menuAct(3)">اذهب إلى (سورة أو رقم وجه)</button>
     <button class="light" style="width:100%;border:1px solid #b00020;color:#b00020" onclick="menuAct(4)">إلغاء الجلسة</button>
   </div>
 </div></div>
@@ -485,9 +486,8 @@ async function menuAct(a){
   else if(a===7){changeStart();}
   else if(a===9){redoFromReader();}
   else if(a===5){PENDACT='sup';endSession();}
-  else if(a===3){const v=await askNum('رقم الوجه');
-    const lo=S.base||S.from; if(!(v>=lo&&v<=604)){toast('اكتب رقم وجه من '+lo+' إلى 604');return;}
-    delete S.stop; showPage(v);}
+  else if(a===3){gotoDlg();}
+  else if(a===10){segMenu();}
   else if(a===4){if(await ask('إلغاء جلسة '+S.student+' وحذف كل ما سُجّل فيها؟')){delete SESS[S.key];ls('tasmee_sessions',SESS);S=null;showRoster();}}
 }
 
@@ -508,7 +508,7 @@ function pagesList(){if(VIEW) return S.list; const a=[];for(let p=(S.base||S.fro
 async function showPage(p){
   S.cur=p; if(!VIEW&&begun())S.to=Math.max(S.to||S.from,p); save();
   const list=pagesList(), i=list.indexOf(p);
-  $('pNum').textContent=p; $('pPos').textContent=VIEW?('('+(i+1)+' من '+list.length+')'):(!begun()?'(تصفّح — لم يبدأ التسميع)':(p<S.from?'(قبل بداية التسميع)':'(الوجه '+(p-S.from+1)+' من الجلسة'+(p===S.from&&S.startAyah?' — من آية '+S.startAyah.split(':')[1]:'')+')'));
+  $('pNum').textContent=p; $('pPos').textContent=VIEW?('('+(i+1)+' من '+list.length+')'):(!begun()?'(تصفّح — لم يبدأ التسميع)':(inPrevSeg(p)?'(من مقطع سابق)':p<S.from?'(قبل بداية التسميع)':'(الوجه '+(prevPages()+p-S.from+1)+' من الجلسة'+(p===S.from&&S.startAyah?' — من آية '+S.startAyah.split(':')[1]:'')+')'));
   $('btnPrev').disabled=i<=0; $('btnNext').disabled=i>=list.length-1;
   $('loading').classList.remove('hidden'); $('sheet').style.visibility='hidden';
   try{
@@ -584,7 +584,7 @@ pgEl.addEventListener('pointerdown',e=>{
   LPfired=false; clearTimeout(LP);
   if(VIEW||STOPMODE) return; const g=e.target.closest('.g'); if(!g) return;
   LPx=e.clientX; LPy=e.clientY;
-  LP=setTimeout(()=>{LPfired=true;if(!begun()){applyStart(S.cur,g.dataset.a);return;}toggleAyah(g.dataset.a);},550);
+  LP=setTimeout(()=>{LPfired=true;if(!begun()){applyStart(S.cur,g.dataset.a);return;}if(beforeStart(g.dataset.a)){toast('هذه الآية قبل بداية التسميع');return;}toggleAyah(g.dataset.a);},550);
 });
 ['pointerup','pointercancel','pointerleave'].forEach(ev=>pgEl.addEventListener(ev,()=>clearTimeout(LP)));
 pgEl.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-LPx)>12||Math.abs(e.clientY-LPy)>12)clearTimeout(LP);});
@@ -595,6 +595,7 @@ pgEl.addEventListener('click',e=>{
   if(STOPMODE){const g0=e.target.closest('.g');if(g0)finishAt(g0.dataset.a);return;}
   if(LPfired){LPfired=false;return;}
   const g=e.target.closest('.g'); if(!g) return;
+  if(beforeStart(g.dataset.a)){toast('هذه الكلمة قبل بداية التسميع');return;}
   if(S.ay&&S.ay[g.dataset.a]){toast('الآية محسوبة خطأ، اضغط مطولًا لإلغائها');return;}
   const p=S.cur, w=g.dataset.w; const m=S.marks[p]=S.marks[p]||{};
   if(!m[w]) m[w]='err'; else delete m[w];
@@ -611,12 +612,53 @@ function go(d){delete S.stop;const l=pagesList(),i=l.indexOf(S.cur)+d;if(i>=0&&i
 
 let STOPMODE=false, PENDACT=null;
 function ayCmp(a,b){const x=a.split(':').map(Number),y=b.split(':').map(Number);return x[0]-y[0]||x[1]-y[1];}
-function ayAfter(k){return !!(S.stop&&ayCmp(k,S.stop.ayah)>0);}
+let AYP=null;
+function ayPage(k){if(!AYP){AYP={};for(const p in PAGES)for(const l of PAGES[p])if(l.w)for(const x of l.w)if(AYP[x[1]]===undefined)AYP[x[1]]=+p;}return AYP[k];}
+function ayAfter(k){if(!S.stop)return false;if(S.segs&&S.segs.length&&inPrevSeg(ayPage(k)))return false;return ayCmp(k,S.stop.ayah)>0;}
 function ayLabel(k){return k?SURAHS[k.split(':')[0]-1]+' آية '+k.split(':')[1]:'';}
 function firstAyahOf(p){for(const l of PAGES[p])if(l.w)return l.w[0][1];return '';}
-function endSession(){if(VIEW){openSummary();return;}if(!begun()){toast('حدّد بداية التسميع أولًا');return;}STOPMODE=true;$('stopBar').classList.remove('hidden');layout();}
+
+/* ===== مقاطع الجلسة والانتقال بين السور ===== */
+function curSeg(){return{from:S.from,to:S.to,startAyah:S.startAyah||firstAyahOf(S.from),stopAyah:S.stop?S.stop.ayah:'',stopPage:S.stop?S.stop.page:S.to};}
+function segsAll(){return (S.segs||[]).concat([curSeg()]);}
+function segPages(){const a=[];const seen={};for(const g of segsAll())for(let p=g.from;p<=g.to;p++)if(!seen[p]){seen[p]=1;a.push(p);}return a;}
+function prevPages(){let n=0;for(const g of (S.segs||[]))n+=g.to-g.from+1;return n;}
+function inPrevSeg(p){return (S.segs||[]).some(g=>p>=g.from&&p<=g.to);}
+function segText(g){return 'من '+ayLabel(g.startAyah)+(g.stopAyah?' إلى '+ayLabel(g.stopAyah):' إلى وجه '+g.to);}
+function beforeStart(a){return !!(S.startAyah&&S.cur===S.from&&a&&ayCmp(a,S.startAyah)<0);}
+function segMenu(){
+  if(!begun()){toast('حدّد بداية التسميع أولًا');return;}
+  PENDACT='seg'; STOPMODE=true; $('stopBar').querySelector('span').textContent='اضغط على آخر آية قرأها الطالب في هذا المقطع';
+  $('stopBar').classList.remove('hidden'); layout();
+}
+function endSegment(ayah){
+  const prevTo=Math.max(S.to||S.cur,S.cur);
+  for(let p=S.cur;p<=prevTo;p++){
+    const m=S.marks[p];
+    if(m){for(const k in m){const a=ayahOfWord(p,k); if(a&&(p>S.cur||ayCmp(a,ayah)>0)) delete m[k];} if(!Object.keys(m).length) delete S.marks[p];}
+    if(S.ay&&PAGES[p]) for(const l of PAGES[p]) if(l.w) for(const x of l.w) if(S.ay[x[1]]&&(p>S.cur||ayCmp(x[1],ayah)>0)) delete S.ay[x[1]];
+  }
+  S.segs=S.segs||[]; S.segs.push({from:S.from,startAyah:S.startAyah||firstAyahOf(S.from),to:S.cur,stopAyah:ayah,stopPage:S.cur});
+  S.from=S.cur; S.to=S.cur; S.startAyah=''; delete S.stop; delete S.wasBegun; S.begun=false; S.base=1; S.sent=false;
+  cancelStop(); save(); updateTotals(); syncBegin(); showPage(S.cur);
+  toast('انتهى المقطع عند '+ayLabel(ayah)); setTimeout(gotoDlg,300);
+}
+function gotoDlg(){
+  const o=document.createElement('div');o.className='modal';o.style.zIndex=20;o.style.alignItems='center';
+  const b=document.createElement('div');b.className='box';b.style.cssText='max-width:360px;border-radius:16px;margin:auto';
+  b.innerHTML='<h3>اذهب إلى</h3><label>السورة</label><select id="gSur" style="width:100%;margin-bottom:10px">'+('<option value="">اختر السورة</option>'+SURAHS.map((n,i)=>'<option value="'+(i+1)+'">'+(i+1)+'. '+n+'</option>').join(''))+'</select>'+
+   '<label>أو رقم الوجه</label><input id="gPage" type="number" min="1" max="604" inputmode="numeric" placeholder="الوجه" style="width:100%;margin-bottom:6px"><div id="gInfo" style="text-align:center;color:#2e5e4e;min-height:22px;margin-bottom:8px"></div>'+
+   '<div class="row"><button id="gGo">اذهب</button><button id="gNo" class="light" style="border:1px solid #2e5e4e">إغلاق</button></div>';
+  o.appendChild(b);document.body.appendChild(o);
+  const sel=b.querySelector('#gSur'), pg=b.querySelector('#gPage'), info=b.querySelector('#gInfo');
+  sel.onchange=()=>{const v=+sel.value;if(v){pg.value=S_START[v-1];info.textContent='أول وجه في سورة '+SURAHS[v-1];}};
+  pg.oninput=()=>{const p=+pg.value;if(p>=1&&p<=604){sel.value=surahAt(p);info.textContent='سورة '+SURAHS[surahAt(p)-1];}else info.textContent='';};
+  b.querySelector('#gNo').onclick=()=>o.remove();
+  b.querySelector('#gGo').onclick=async()=>{const p=+pg.value; if(!(p>=1&&p<=604)){toast('اختر السورة أو اكتب رقم الوجه من 1 إلى 604');return;} o.remove(); delete S.stop; const su=+sel.value; await showPage(p); if(su&&p===S_START[su-1]&&!begun()){await applyStart(p,su+':1'); toast('بدأ التسميع من أول سورة '+SURAHS[su-1]+' — لتغيير البداية: القائمة ثم تغيير بداية التسميع');}};
+}
+function endSession(){if(VIEW){openSummary();return;}if(!begun()){toast('حدّد بداية التسميع أولًا');return;}STOPMODE=true;$('stopBar').querySelector('span').textContent='اضغط على آخر آية قرأها الطالب';$('stopBar').classList.remove('hidden');layout();}
 function cancelStop(){STOPMODE=false;PENDACT=null;$('stopBar').classList.add('hidden');layout();}
-function finishAt(ayah){const act=PENDACT;S.stop={page:S.cur,ayah};S.stopTs=Date.now();setLast(ayah);S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();
+function finishAt(ayah){if(PENDACT==='seg'){endSegment(ayah);return;}const act=PENDACT;S.stop={page:S.cur,ayah};S.stopTs=Date.now();setLast(ayah);S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();
   if(act==='stu')sendToStudent(); else if(act==='sup')sendSession(); else if(act==='both')sendBoth();}
 function stopPage(){let last='';for(const l of PAGES[S.cur])if(l.w)for(const x of l.w)last=x[1];finishAt(last);}
 function pageErrs(p){let n=0;const m=S.marks[p]||{};
@@ -641,7 +683,7 @@ function summary(){
       if(S.marks[p][k]==='err'){d.errors++;d.ea[lab]=(d.ea[lab]||0)+1;}else{d.warnings++;d.wa[lab]=(d.wa[lab]||0)+1;}}
   }
   const seen={};
-  for(let p=S.from;p<=S.to;p++)for(const l of PAGES[p]) if(l.w) for(const x of l.w){
+  for(const p of segPages())for(const l of PAGES[p]) if(l.w) for(const x of l.w){
     if(S.ay&&S.ay[x[1]]&&!ayAfter(x[1])&&!seen[x[1]]){seen[x[1]]=1;const d=get(p);d.errors++;d.ays.push('آية كاملة: '+SURAHS[x[1].split(':')[0]-1]+' '+x[1].split(':')[1]);}}
   const f=o=>Object.keys(o).map(k=>k+(o[k]>1?'×'+o[k]:'')).join('، ');
   const detail=Object.keys(byPage).map(Number).sort((a,b)=>a-b).map(p=>{const d=byPage[p];
@@ -653,17 +695,17 @@ function summary(){
     const m=glyphTok(a), g=WIDX[p+':'+k];
     if(m&&m.length===GCNT[a]&&m[g]!==undefined)o.ws[m[g]]=1;else o.all=true;};
   for(const p of Object.keys(S.marks).map(Number)){for(const k in S.marks[p]){const a=ayahOfWord(p,k); if(!a||ayAfter(a)||(S.ay&&S.ay[a])) continue; addE(p,a,'كلمة',k);}}
-  const seen2={}; for(let p=S.from;p<=S.to;p++)for(const l of PAGES[p]) if(l.w) for(const x of l.w){ if(S.ay&&S.ay[x[1]]&&!ayAfter(x[1])&&!seen2[x[1]]){seen2[x[1]]=1;addE(p,x[1],'آية كاملة');}}
+  const seen2={}; for(const p of segPages())for(const l of PAGES[p]) if(l.w) for(const x of l.w){ if(S.ay&&S.ay[x[1]]&&!ayAfter(x[1])&&!seen2[x[1]]){seen2[x[1]]=1;addE(p,x[1],'آية كاملة');}}
   const errs=Object.values(eg).map(o=>{o.w=o.all?'all':Object.keys(o.ws).map(Number).sort((x,y)=>x-y);delete o.ws;delete o.all;return o;}).sort((a,b)=>a.page-b.page||ayCmp(a.ayah,b.ayah));
-  const n=S.to-S.from+1;
-  return{id:S.id,date:S.date,teacher:S.teacher,halaqa:S.halaqa,student:S.student,from:S.from,to:S.to,pages:n,
-    startAyah:S.startAyah||firstAyahOf(S.from),stopAyah:S.stop?S.stop.ayah:'',stopPage:S.stop?S.stop.page:S.to,errors:t.e+t.a,warnings:0,ayahErrors:t.a,detail,errs};
+  const SG=segsAll(); const n=SG.reduce((a,g)=>a+g.to-g.from+1,0); const g0=SG[0], gL=SG[SG.length-1];
+  return{segs:SG,id:S.id,date:S.date,teacher:S.teacher,halaqa:S.halaqa,student:S.student,from:g0.from,to:gL.to,pages:n,
+    startAyah:g0.startAyah,stopAyah:gL.stopAyah,stopPage:gL.stopPage,errors:t.e+t.a,warnings:0,ayahErrors:t.a,detail,errs};
 }
 function openSummary(){
   const r=summary();
   $('sScore').textContent=r.errors; S.lastErr=r.errors; S.lastWarn=r.warnings; S.lastStop=!!S.stop; save(); $('sP').textContent=r.pages; 
    $('sW').textContent=r.warnings;
-  $('sInfo').textContent=(VIEW?'':r.student+' — ')+'بدأ من '+ayLabel(r.startAyah)+' (وجه '+r.from+')'+(r.stopAyah?' — وقف عند '+ayLabel(r.stopAyah)+' (وجه '+r.stopPage+')':' — إلى وجه '+r.to)+' — '+r.pages+' وجه';
+  $('sInfo').textContent=(VIEW?'':r.student+' — ')+(r.segs.length>1?r.segs.map(g=>segText(g)+' (وجه '+g.from+' إلى '+g.to+')').join('، ثم '):'بدأ من '+ayLabel(r.startAyah)+' (وجه '+r.from+')'+(r.stopAyah?' — وقف عند '+ayLabel(r.stopAyah)+' (وجه '+r.stopPage+')':' — إلى وجه '+r.to))+' — '+r.pages+' وجه';
   $('sTable').innerHTML=r.detail.length?('<tr><th>الوجه</th><th>أخطاء</th><th>الآيات</th></tr>'+
     r.detail.map(d=>'<tr onclick="sumModal.classList.add(\'hidden\');showPage('+d.page+')" style="cursor:pointer'+(d.red?';background:#fdecea;color:#c62828':'')+'"><td>'+d.page+'</td><td>'+d.errors+'</td><td style="font-size:12px">'+d.errAyat+'</td></tr>').join('')):
     '<tr><td>ما شاء الله، لا توجد أخطاء ولا تنبيهات</td></tr>';
@@ -687,7 +729,7 @@ function waPhone(p){let ph=String(p||'').replace(/\D/g,''); if(ph.startsWith('05
 function supMsg(r){
   const link=location.origin+location.pathname+'?v='+encodeURIComponent(encodeMarks());
   const det=(r.detail||[]).filter(d=>d.errors||d.warnings).map(d=>'وجه '+d.page+': أخطاء '+d.errors+' · تنبيهات '+d.warnings).join('\n');
-  return 'السلام عليكم\nتقرير تسميع الطالب '+r.student+'\nالحلقة: '+r.halaqa+' — المعلم: '+r.teacher+'\nمن '+ayLabel(r.startAyah)+(r.stopAyah?' إلى '+ayLabel(r.stopAyah):'')+
+  return 'السلام عليكم\nتقرير تسميع الطالب '+r.student+'\nالحلقة: '+r.halaqa+' — المعلم: '+r.teacher+'\n'+(r.segs&&r.segs.length>1?r.segs.map(g=>segText(g)).join('\nثم '):'من '+ayLabel(r.startAyah)+(r.stopAyah?' إلى '+ayLabel(r.stopAyah):''))+
     '\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+(det?'\n\n'+det:'')+'\n\nالمصحف الملوّن:\n'+link;
 }
 let PENDSTU=false;
@@ -707,15 +749,16 @@ window.addEventListener('online',flush); setTimeout(flush,2000); setTimeout(fetc
 /* ================= رابط الطالب ================= */
 // الصيغة: v=من.إلى|وجه:أكواد  (e خطأ، w تنبيه، ثم رقم الكلمة بنظام 36)
 function encodeMarks(){
-  const parts=[S.from+'.'+S.to];
-  for(const p of Object.keys(S.marks)){const m=S.marks[p];parts.push(p+':'+Object.keys(m).map(k=>(m[k]==='err'?'e':'w')+Number(k).toString(36)).join(''));}
+  const SG=segsAll(); const parts=[SG[0].from+'.'+SG[SG.length-1].to];
+  if(SG.length>1) parts.push('s:'+SG.map(g=>g.from+'.'+g.to).join(','));
+  for(const p of Object.keys(S.marks)){const m=S.marks[p];parts.push(p+':'+Object.keys(m).map(k=>(m[k]==='err'?'E':'W')+Number(k).toString(36)).join(''));}
   const ak=Object.keys(S.ay||{}); if(ak.length) parts.push('a:'+ak.join(','));
   return parts.join('|');
 }
 function decodeMarks(v){
   const parts=v.split('|'); const [from,to]=parts[0].split('.').map(Number); const marks={};
-  const ay={};for(const x of parts.slice(1)){if(x.startsWith('a:')){x.slice(2).split(',').forEach(k=>ay[k]=1);continue;}const [p,c]=x.split(':');const m={};(c.match(/[ew][0-9a-z]+/g)||[]).forEach(t=>{m[parseInt(t.slice(1),36)]=t[0]==='e'?'err':'warn';});marks[p]=m;}
-  return{from,to,marks,ay};
+  const ay={};let segs=null;for(const x of parts.slice(1)){if(x.startsWith('s:')){segs=x.slice(2).split(',').map(t=>t.split('.').map(Number));continue;}if(x.startsWith('a:')){x.slice(2).split(',').forEach(k=>ay[k]=1);continue;}const [p,c]=x.split(':');const m={};(/[EW]/.test(c)?(c.match(/[EW][0-9a-z]+/g)||[]):(c.match(/[ew][0-9a-z]+/g)||[])).forEach(t=>{m[parseInt(t.slice(1),36)]=(t[0]==='e'||t[0]==='E')?'err':'warn';});marks[p]=m;}
+  return{from,to,marks,ay,segs:segs||[[from,to]]};
 }
 function setLast(){}
 /* ================= التشغيل ================= */
@@ -725,7 +768,7 @@ function setLast(){}
     // وضع الطالب: عرض فقط للأوجه التي فيها ألوان
     try{
       const d=decodeMarks(v); VIEW=true; await loadPages();
-      const pset=new Set(Object.keys(d.marks).map(Number));for(let p=d.from;p<=d.to;p++)for(const l of PAGES[p])if(l.w)for(const x of l.w)if(d.ay[x[1]])pset.add(p);const list=[...pset].sort((a,b)=>a-b);
+      const pset=new Set(Object.keys(d.marks).map(Number));for(const [f0,t0] of d.segs)for(let p=f0;p<=t0;p++)for(const l of PAGES[p])if(l.w)for(const x of l.w)if(d.ay[x[1]])pset.add(p);const list=[...pset].sort((a,b)=>a-b);
       S={from:d.from,to:d.to,marks:d.marks,ay:d.ay,list:list.length?list:[d.from],cur:list[0]||d.from,student:''};
       $('setup').classList.add('hidden');
       await openReader();
