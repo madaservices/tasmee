@@ -137,6 +137,7 @@ th{color:#6b5420;font-weight:500}
   <div id="rtop"><button class="light" style="border:1px solid #2e5e4e" onclick="rosterBack()">الرئيسية</button><div class="who" id="rwho"></div><button class="gold" id="btnAtt" onclick="sendAtt()">إرسال التحضير</button></div>
   <div id="rtabs"><button id="tabMine" onclick="setAll(false)">طلاب حلقتي</button><button class="light" id="tabAll" onclick="setAll(true)">كل الطلاب</button></div>
   <input id="allQ" class="hidden" placeholder="ابحث باسم الطالب أو الحلقة" oninput="renderAll()" style="width:100%;margin-bottom:8px">
+  <div id="openBox"></div>
   <div id="rsum"></div>
   <div id="clrRow" style="text-align:center;margin:6px 0"><button class="light" style="border:1px solid #2e5e4e" onclick="clearAtt()">مسح التحضير</button></div>
   <div id="rlist"></div>
@@ -160,7 +161,7 @@ th{color:#6b5420;font-weight:500}
   <div id="stopBar" class="hidden"><span>اضغط على آخر آية قرأها الطالب</span><button class="light" onclick="stopPage()">نهاية هذا الوجه</button><button class="light" onclick="cancelStop()">إلغاء</button></div>
   <div id="bottombar">
     <button class="light" id="btnNext" onclick="go(1)">التالي</button>
-    <div class="pg"><div>الوجه <b id="pNum"></b> <span id="pPos"></span></div><div id="queueNote"></div></div>
+    <div class="pg"><div>الوجه <b id="pNum"></b> <span id="pPos"></span> <small id="svd" style="opacity:.85"></small></div><div id="queueNote"></div></div>
     <button class="light" id="btnPrev" onclick="go(-1)">السابق</button>
     <button class="gold" id="btnEnd" onclick="endSession()">إنهاء</button>
   </div>
@@ -315,9 +316,9 @@ async function fetchLists(){
   if(!SCRIPT_URL){$('codeCard').classList.add('hidden');return;}
   const code=$('code').value.trim(); if(!code) return;
   try{
-    const r=await fetch(SCRIPT_URL+'?action=lists&key='+encodeURIComponent(code));
+    const r=await fetch(SCRIPT_URL+'?action=lists&day='+today()+'&key='+encodeURIComponent(code));
     const j=await r.json();
-    if(j.ok){LISTS={rows:j.rows,others:j.others||[],settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);resetOld();refreshLists();applyLink();if(ALLMODE&&!$('roster').classList.contains('hidden'))renderAll();toast('تم تحديث القوائم');}
+    if(j.ok){LISTS={rows:j.rows,others:j.others||[],settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);const LV=j.live||[];ls('tasmee_code',code);resetOld();mergeLive(LV);refreshLists();applyLink();tryReopen();if(ALLMODE&&!$('roster').classList.contains('hidden'))renderAll();toast('تم تحديث القوائم');}
     else toast(j.error||'رمز الدخول غير صحيح');
   }catch(e){toast('تعذر جلب القوائم، تُستخدم آخر نسخة محفوظة');}
 }
@@ -335,6 +336,7 @@ function setupInit(){
   $('code').addEventListener('change',fetchLists);
   fetchLists();
   const c0=ls('tasmee_ctx'); if(c0&&$('teacher').value===c0.t&&$('halaqa').value===c0.h) openRoster();
+  tryReopen();
 }
 
 
@@ -358,7 +360,59 @@ function rangeInfo(){const a=+$('from').value;$('rangeInfo').textContent=(a>=1&&
 /* ================= الجلسة ================= */
 // S.marks = { "رقم الوجه": { "رقم الكلمة": "warn" | "err" } }
 let S=null, VIEW=false;
-function save(){if(!VIEW) saveSession();}
+function save(){if(!VIEW){if(S) S.rev=Date.now(); saveSession(); touchPush();}}
+
+/* ================= الحفظ التلقائي في الجدول ================= */
+// تُرسل الجلسة كل ١٥ ثانية إذا تغيّرت، وعند الخروج من الصفحة، وتحدّث السطر نفسه في الجدول
+let AT=null;
+function idTime(id){return parseInt(String(id||'').slice(0,-4),36)||0;}
+function sigOf(s){return JSON.stringify([s.from,s.to,s.cur,s.marks,s.ay||{},s.stop||0]);}
+function hasData(s){return Object.keys(s.marks||{}).length>0||Object.keys(s.ay||{}).length>0||s.cur!==s.from||!!s.stop||Date.now()-idTime(s.id)>30000;}
+function packState(s){const c=Object.assign({},s);delete c.phone;delete c.sig;const j=JSON.stringify(c);return j.length<45000?j:'';}
+function svd(t){const e=$('svd');if(e)e.textContent=t;}
+function touchPush(){if(VIEW||!S||!SCRIPT_URL||sigOf(S)===S.sig) return; svd('…'); if(!AT) AT=setTimeout(autoPush,15000);}
+async function autoPush(){
+  clearTimeout(AT); AT=null; const s=S;
+  if(!s||VIEW||!SCRIPT_URL||!PAGES||SESS[s.key]!==s) return;
+  const sig=sigOf(s); if(sig===s.sig||!hasData(s)) return;
+  const r=summary(); r.key=ls('tasmee_code')||''; r.ts=s.stopTs||Date.now(); r.rev=s.rev||Date.now(); r.status=(s.done||s.stop)?'done':'live'; r.state=packState(s);
+  const prev=s.sig; s.sig=sig;
+  try{
+    const x=await fetch(SCRIPT_URL,{method:'POST',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify(r)}); const j=await x.json(); if(!j.ok) throw 0;
+    if(SESS[s.key]===s) ls('tasmee_sessions',SESS); if(S===s&&sigOf(s)===sig) svd('محفوظ ✓');
+  }catch(e){s.sig=prev; if(S===s){svd('محفوظ في الجوال فقط'); if(!AT) AT=setTimeout(autoPush,30000);}}
+}
+// حذف جلسة لم تُرسل للمشرف: يُحذف سطرها التلقائي من الجدول أيضًا
+function discardRemote(se){
+  if(!se||!SCRIPT_URL||se.done||se.sent) return;
+  const d=ls('tasmee_del')||{}; d[se.id]=Date.now(); Object.keys(d).forEach(k=>{if(Date.now()-d[k]>172800000) delete d[k];}); ls('tasmee_del',d);
+  const q=queue().filter(x=>x.id!=='del-'+se.id); q.push({type:'discard',id:'del-'+se.id,sid:se.id,key:ls('tasmee_code')||'',teacher:se.teacher}); ls('tasmee_queue',q); flush();
+}
+// جلسات اليوم المحفوظة في الجدول: تُسترجع إذا فتح المعلم من جوال أو متصفح آخر
+function mergeLive(a){
+  const del=ls('tasmee_del')||{}; let n=0;
+  (a||[]).forEach(st=>{
+    if(!st||!st.key||!st.id) return; if(del[st.id]){discardRemote(st);return;}
+    const l=SESS[st.key]; if((S&&S.key===st.key&&!$('reader').classList.contains('hidden'))||(l&&(l.rev||0)>=(st.rev||0))) return;
+    const w=(LISTS.rows||[]).find(x=>x.student===st.student&&x.halaqa===st.halaqa); st.phone=w?w.phone||'':''; st.ay=st.ay||{}; st.sig=sigOf(st); SESS[st.key]=st; n++;
+  });
+  if(n) ls('tasmee_sessions',SESS);
+  if(!$('roster').classList.contains('hidden')) renderRoster();
+}
+async function resumeKey(k){S=SESS[k]; if(S){S.ay=S.ay||{};await openReader();}}
+// بعد إغلاق الصفحة أثناء التسميع: نرجع لنفس الطالب ونفس الوجه
+let REOPENED=false;
+async function tryReopen(){
+  if(REOPENED) return; const k=ls('tasmee_open'), se=k&&SESS[k]; if(!k){REOPENED=true;return;}
+  if(!se||se.sent||Date.now()-idTime(se.id)>43200000){REOPENED=true;ls('tasmee_open',null);return;}
+  const own=(LISTS.rows||[]).filter(x=>x.teacher===se.teacher); if(!own.length) return;
+  REOPENED=true; if(CTX.t!==se.teacher) CTX={t:se.teacher,h:(own.find(x=>x.halaqa===se.halaqa)||own[0]).halaqa};
+  await resumeKey(k); toast('رجعناك إلى حيث وقفت: '+se.student);
+}
+function openBox(){
+  const a=Object.keys(SESS).filter(k=>{const x=SESS[k];return x.teacher===CTX.t&&!x.sent&&Date.now()-idTime(x.id)<43200000;});
+  $('openBox').innerHTML=a.length?'<div class="hsep">جلسات لم تكتمل</div>'+a.map(k=>{const x=SESS[k];return '<div class="rrow g2"><div class="rname">'+esc(x.student)+'<small>'+esc(x.halaqa)+' — الوجه '+x.cur+'</small></div><div class="gact"><button data-k="'+esc(k)+'" onclick="resumeKey(this.dataset.k)">إكمال</button></div></div>';}).join(''):'';
+}
 let CTX={t:'',h:''}, RS=[], PENDING=null, ALLMODE=false, AS=[];
 let SESS=ls('tasmee_sessions')||{};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -377,7 +431,8 @@ function openRoster(){
 }
 function rosterBack(){ls('tasmee_ctx',null);$('roster').classList.add('hidden');$('setup').classList.remove('hidden');}
 function goHome(){
-  try{if(S){cancelStop();saveSession();}}catch(e){}
+  try{if(S){cancelStop();saveSession();autoPush();}}catch(e){}
+  ls('tasmee_open',null);
   ['menuModal','sumModal','startModal'].forEach(id=>{const e=$(id);if(e)e.classList.add('hidden');});
   $('reader').classList.add('hidden'); $('roster').classList.add('hidden'); $('setup').classList.remove('hidden');
   ls('tasmee_ctx',null); window.scrollTo(0,0);
@@ -389,7 +444,7 @@ function clearAtt(){
   att.sent=false; attPut(att); renderRoster();
   toast(kept?'تم المسح، وبقي '+kept+' بجلسة مفتوحة':'تم مسح التحضير');
 }
-function showRoster(){STOPMODE=false;$('stopBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();window.scrollTo(0,0);}
+function showRoster(){STOPMODE=false;autoPush();ls('tasmee_open',null);$('stopBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();window.scrollTo(0,0);}
 function setAll(v){ALLMODE=v;$('allQ').value='';renderRoster();if(v)fetchLists();window.scrollTo(0,0);}
 // كل الطلاب: يسمّع المعلم لأي طالب، وتُحفظ الجلسة باسم المعلم الذي سمّع وفي حلقة الطالب نفسه
 function renderAll(){
@@ -415,6 +470,7 @@ function renderRoster(){
   $('allQ').classList.toggle('hidden',!ALLMODE);
   ['rsum','clrRow','btnAtt'].forEach(id=>$(id).style.display=ALLMODE?'none':'');
   $('rwho').innerHTML=(ALLMODE?'كل الطلاب':esc(CTX.h))+'<br><small>'+esc(CTX.t)+' — '+today()+'</small>';
+  openBox();
   if(ALLMODE){renderAll();return;}
   const seen={};
   RS=(LISTS.rows||[]).filter(r=>r.teacher===CTX.t&&r.halaqa===CTX.h&&!seen[r.student]&&(seen[r.student]=1));
@@ -436,7 +492,7 @@ function renderRoster(){
 }
 function setSt(i,v){
   const r=RS[i], m=v===1?'present':v===2?'excused':'absent';
-  if(m!=='present'){const k=skey(r.student),se=SESS[k];if(se){if(!confirm('سيتم حذف جلسة تسميع '+r.student+' وكل ما سُجّل فيها'+(se.sent?' (المرسل سابقًا يبقى في الجدول)':'')+'. هل تريد المتابعة؟')){renderRoster();return;}delete SESS[k];ls('tasmee_sessions',SESS);}}
+  if(m!=='present'){const k=skey(r.student),se=SESS[k];if(se){if(!confirm('سيتم حذف جلسة تسميع '+r.student+' وكل ما سُجّل فيها'+(se.sent?' (المرسل سابقًا يبقى في الجدول)':'')+'. هل تريد المتابعة؟')){renderRoster();return;}discardRemote(se);delete SESS[k];ls('tasmee_sessions',SESS);}}
   const att=attGet(); if(m==='absent') delete att.s[r.student]; else att.s[r.student]=m;
   att.sent=false; attPut(att); renderRoster();
 }
@@ -497,13 +553,14 @@ function menuAct(a){
   else if(a===3){const v=parseInt(prompt('رقم الوجه'));
     if(!(v>=S.from&&v<=604)){toast('اكتب رقم وجه من '+S.from+' إلى 604');return;}
     delete S.stop; showPage(v);}
-  else if(a===4){if(confirm('إلغاء جلسة '+S.student+' وحذف كل ما سُجّل فيها؟')){delete SESS[S.key];ls('tasmee_sessions',SESS);S=null;showRoster();}}
+  else if(a===4){if(confirm('إلغاء جلسة '+S.student+' وحذف كل ما سُجّل فيها؟')){discardRemote(S);delete SESS[S.key];ls('tasmee_sessions',SESS);S=null;showRoster();}}
 }
 
 async function openReader(){
   toast('جاري تجهيز المصحف...');
   try{await loadPages();}catch(e){toast(e.message);return;}
   $('setup').classList.add('hidden'); $('roster').classList.add('hidden'); $('reader').classList.remove('hidden');
+  if(!VIEW) ls('tasmee_open',S.key);
   $('who').innerHTML=VIEW?('تسميع '+S.student):(S.student+'<br><small>'+S.teacher+' — '+S.halaqa+'</small>');
   if(VIEW){$('btnEnd').textContent='الملخص';} $('btnEnd').style.display=VIEW?'':'none'; $('btnMenu').style.display=VIEW?'none':'';
   await showPage(S.cur);
@@ -685,10 +742,11 @@ function supMsg(r){
     '\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+(det?'\n\n'+det:'');
 }
 let PENDSTU=false;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){setTimeout(flush,800);} if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
+window.addEventListener('pagehide',()=>{autoPush();}); window.addEventListener('online',()=>{autoPush();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden) autoPush(); if(!document.hidden){setTimeout(flush,800);} if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
 async function sendSession(){
   const r=summary(); r.key=ls('tasmee_code')||''; r.ts=S.stopTs||Date.now();
-  S.sent=true; save();
+  S.sent=true; S.done=true; save(); clearTimeout(AT); AT=null; S.sig=sigOf(S); saveSession(); r.rev=S.rev; r.status='done'; r.state=packState(S); svd('');
   // نحفظ في طابور الإرسال أولًا ثم نبدأ الإرسال قبل فتح الواتساب، حتى لا يضيع إذا انتقل الجوال للتطبيق الآخر
   let pr=null;
   if(SCRIPT_URL){const q0=queue().filter(x=>x.id!==r.id);q0.push(r);ls('tasmee_queue',q0);pr=post(r);}
