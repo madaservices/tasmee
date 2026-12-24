@@ -283,19 +283,34 @@ function refreshLists(){
   const h=$('halaqa').value;
   fill($('student'),uniq(R.filter(r=>(!t||r.teacher===t)&&(!h||r.halaqa===h)).map(r=>r.student)),'اختر الطالب');
 }
+// رابط المعلم الخاص: الرمز بعد علامة # فيدخل على حلقته مباشرة
+const LINKCODE=(location.hash.match(/^#k=([^&]+)/)||[])[1]?decodeURIComponent(location.hash.match(/^#k=([^&]+)/)[1]):'';
+let LINKED=false;
+function applyLink(){
+  if(!LINKCODE||LINKED) return; LINKED=true;
+  const R=LISTS.rows||[], ts=uniq(R.map(r=>r.teacher)); if(ts.length!==1) return;
+  $('teacher').value=ts[0]; refreshLists();
+  const hs=uniq(R.map(r=>r.halaqa)); if(hs.length===1){$('halaqa').value=hs[0]; refreshLists();}
+  ls('tasmee_sel',{t:$('teacher').value,h:$('halaqa').value});
+  if(hs.length===1&&$('roster').classList.contains('hidden')&&$('reader').classList.contains('hidden')) openRoster();
+}
 async function fetchLists(){
   if(!SCRIPT_URL){$('codeCard').classList.add('hidden');return;}
   const code=$('code').value.trim(); if(!code) return;
   try{
     const r=await fetch(SCRIPT_URL+'?action=lists&key='+encodeURIComponent(code));
     const j=await r.json();
-    if(j.ok){LISTS={rows:j.rows,settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);refreshLists();toast('تم تحديث القوائم');}
+    if(j.ok){LISTS={rows:j.rows,settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);refreshLists();applyLink();toast('تم تحديث القوائم');}
     else toast(j.error||'رمز الدخول غير صحيح');
   }catch(e){toast('تعذر جلب القوائم، تُستخدم آخر نسخة محفوظة');}
 }
 function setupInit(){
   initRange(); {const r=$('to').closest('.two'); r.style.display='none'; r.previousElementSibling.style.display='none';}
   $('startBody').appendChild($('from').closest('.card')); $('student').style.display='none'; $('student').previousElementSibling.style.display='none';
+  if(LINKCODE){
+    if(ls('tasmee_code')!==LINKCODE){ls('tasmee_lists',null);ls('tasmee_sel',null);ls('tasmee_ctx',null);LISTS={rows:[],settings:{},plans:{}};ls('tasmee_code',LINKCODE);}
+    $('codeCard').classList.add('hidden');
+  }
   $('code').value=ls('tasmee_code')||'';
   const sel=ls('tasmee_sel')||{};
   refreshLists(); $('teacher').value=sel.t||''; refreshLists(); $('halaqa').value=sel.h||''; refreshLists();
