@@ -299,13 +299,25 @@ function applyLink(){
   ls('tasmee_sel',{t:$('teacher').value,h:$('halaqa').value});
   if(hs.length===1&&$('roster').classList.contains('hidden')&&$('reader').classList.contains('hidden')) openRoster();
 }
+// بداية جديدة: يمسح مرة واحدة من الجوال تسجيلات طلاب هذا المجمع التي سبقت وقت التصفير، ولا يمس غيرهم ولا ما بعده
+function resetOld(){
+  const T=1798126387346; if(ls('tasmee_reset')===T||!(LISTS.others||[]).length) return;
+  const mine={}; [...LISTS.rows,...LISTS.others].forEach(r=>mine[r.halaqa+'|'+r.student]=1);
+  const old=x=>mine[x.halaqa+'|'+x.student]&&parseInt(String(x.id||'').slice(0,-4),36)<T;
+  Object.keys(SESS).forEach(k=>{if(old(SESS[k])) delete SESS[k];}); ls('tasmee_sessions',SESS);
+  ls('tasmee_queue',(ls('tasmee_queue')||[]).filter(x=>!old(x)));
+  const l=ls('tasmee_last')||{}; Object.keys(l).forEach(k=>{if(mine[k]&&Number(l[k].ts)<T) delete l[k];}); ls('tasmee_last',l);
+  const p=ls('tasmee_plan')||{}; Object.keys(p).forEach(k=>{if(mine[k]) delete p[k];}); ls('tasmee_plan',p);
+  ls('tasmee_reset',T);
+  if(!$('roster').classList.contains('hidden')) renderRoster();
+}
 async function fetchLists(){
   if(!SCRIPT_URL){$('codeCard').classList.add('hidden');return;}
   const code=$('code').value.trim(); if(!code) return;
   try{
     const r=await fetch(SCRIPT_URL+'?action=lists&key='+encodeURIComponent(code));
     const j=await r.json();
-    if(j.ok){LISTS={rows:j.rows,others:j.others||[],settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);refreshLists();applyLink();if(ALLMODE&&!$('roster').classList.contains('hidden'))renderAll();toast('تم تحديث القوائم');}
+    if(j.ok){LISTS={rows:j.rows,others:j.others||[],settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);resetOld();refreshLists();applyLink();if(ALLMODE&&!$('roster').classList.contains('hidden'))renderAll();toast('تم تحديث القوائم');}
     else toast(j.error||'رمز الدخول غير صحيح');
   }catch(e){toast('تعذر جلب القوائم، تُستخدم آخر نسخة محفوظة');}
 }
