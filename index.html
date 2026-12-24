@@ -622,10 +622,9 @@ async function flush(){
 }
 function waPhone(p){let ph=String(p||'').replace(/\D/g,''); if(ph.startsWith('05')) ph='966'+ph.slice(1); else if(ph.startsWith('5')&&ph.length===9) ph='966'+ph; return ph;}
 function supMsg(r){
-  const link=location.origin+location.pathname+'?v='+encodeURIComponent(encodeMarks());
-  const det=(r.detail||[]).filter(d=>d.errors||d.warnings).map(d=>'وجه '+d.page+': أخطاء '+d.errors+' · تنبيهات '+d.warnings).join('\n');
-  return 'السلام عليكم\nتقرير تسميع الطالب '+r.student+'\nالحلقة: '+r.halaqa+' — المعلم: '+r.teacher+'\nمن '+ayLabel(r.startAyah)+(r.stopAyah?' إلى '+ayLabel(r.stopAyah):'')+
-    '\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+(det?'\n\n'+det:'')+'\n\nالمصحف الملوّن:\n'+link;
+  const det=(r.detail||[]).filter(d=>d.errors||d.warnings).map(d=>'وجه '+d.page+':'+(d.errors?'\n  أخطاء ('+d.errors+'): '+(d.errAyat||'—'):'')+(d.warnings?'\n  تنبيهات ('+d.warnings+'): '+(d.warnAyat||'—'):'')).join('\n');
+  return 'السلام عليكم\nتقرير تسميع الطالب '+r.student+'\nالحلقة: '+r.halaqa+' — المعلم: '+r.teacher+'\nمن '+ayLabel(r.startAyah)+(r.stopAyah?' إلى '+ayLabel(r.stopAyah):'')+' ('+r.pages+' وجه)'+
+    '\nالأخطاء: '+r.errors+' — التنبيهات: '+r.warnings+(det?'\n\n'+det:'');
 }
 let PENDSTU=false;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){setTimeout(flush,800);} if(!document.hidden&&PENDSTU){PENDSTU=false;if(S){openSummary();toast('الآن اضغط «إرسال للطالب»');}}});
