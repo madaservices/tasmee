@@ -61,6 +61,9 @@ select,input{font-family:inherit;font-size:16px;padding:10px;border:1px solid #c
 .seg button.on.e{background:#f9a825;color:#fff;border-color:#f9a825}
 .seg button.on.a{background:#b00020;color:#fff;border-color:#b00020}
 .rrow .go{width:100%;margin-top:8px}
+#rtabs{display:flex;gap:6px;margin-bottom:8px}#rtabs button{flex:1;padding:10px 4px;font-size:15px;border:1px solid #2e5e4e}
+.hsep{font-weight:700;color:#2e5e4e;margin:14px 4px 6px}.hsep small{font-weight:400;color:#6b5420}
+.rrow.g2{display:flex;align-items:center;justify-content:space-between;gap:8px;border-right-color:#c9a24a}.rrow.g2 .rname small{display:block}.gact{display:flex;gap:6px;flex-shrink:0}.gact button{padding:8px 12px;font-size:14px;white-space:nowrap}
 #rsum{text-align:center;color:#6b5420;font-size:13px;margin:6px 0 10px}
 #btnMenu{padding:4px 12px;font-size:20px;line-height:1}
 #frame.redpage{border-color:#e53935;outline-color:#e53935;background:#fdecea;box-shadow:inset 0 0 0 4px rgba(229,57,53,.35)}
@@ -132,8 +135,10 @@ th{color:#6b5420;font-weight:500}
 <!-- قائمة الحلقة والتحضير -->
 <div id="roster" class="hidden">
   <div id="rtop"><button class="light" style="border:1px solid #2e5e4e" onclick="rosterBack()">الرئيسية</button><div class="who" id="rwho"></div><button class="gold" id="btnAtt" onclick="sendAtt()">إرسال التحضير</button></div>
+  <div id="rtabs"><button id="tabMine" onclick="setAll(false)">طلاب حلقتي</button><button class="light" id="tabAll" onclick="setAll(true)">كل الطلاب</button></div>
+  <input id="allQ" class="hidden" placeholder="ابحث باسم الطالب أو الحلقة" oninput="renderAll()" style="width:100%;margin-bottom:8px">
   <div id="rsum"></div>
-  <div style="text-align:center;margin:6px 0"><button class="light" style="border:1px solid #2e5e4e" onclick="clearAtt()">مسح التحضير</button></div>
+  <div id="clrRow" style="text-align:center;margin:6px 0"><button class="light" style="border:1px solid #2e5e4e" onclick="clearAtt()">مسح التحضير</button></div>
   <div id="rlist"></div>
 </div>
 
@@ -300,7 +305,7 @@ async function fetchLists(){
   try{
     const r=await fetch(SCRIPT_URL+'?action=lists&key='+encodeURIComponent(code));
     const j=await r.json();
-    if(j.ok){LISTS={rows:j.rows,settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);refreshLists();applyLink();toast('تم تحديث القوائم');}
+    if(j.ok){LISTS={rows:j.rows,others:j.others||[],settings:j.settings,plans:j.plans||{}};ls('tasmee_lists',LISTS);ls('tasmee_code',code);refreshLists();applyLink();if(ALLMODE&&!$('roster').classList.contains('hidden'))renderAll();toast('تم تحديث القوائم');}
     else toast(j.error||'رمز الدخول غير صحيح');
   }catch(e){toast('تعذر جلب القوائم، تُستخدم آخر نسخة محفوظة');}
 }
@@ -342,15 +347,16 @@ function rangeInfo(){const a=+$('from').value;$('rangeInfo').textContent=(a>=1&&
 // S.marks = { "رقم الوجه": { "رقم الكلمة": "warn" | "err" } }
 let S=null, VIEW=false;
 function save(){if(!VIEW) saveSession();}
-let CTX={t:'',h:''}, RS=[], PENDING=null;
+let CTX={t:'',h:''}, RS=[], PENDING=null, ALLMODE=false, AS=[];
 let SESS=ls('tasmee_sessions')||{};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function skey(st){return today()+'|'+CTX.t+'|'+CTX.h+'|'+st;}
+function skey(st,h){return today()+'|'+CTX.t+'|'+(h||CTX.h)+'|'+st;}
 function saveSession(){if(S&&S.key){SESS[S.key]=S;ls('tasmee_sessions',SESS);}}
 function attKey(){return today()+'|'+CTX.t+'|'+CTX.h;}
 function attGet(){const a=ls('tasmee_att')||{};return a[attKey()]||{s:{},sent:false};}
 function attPut(o){const a=ls('tasmee_att')||{};a[attKey()]=o;ls('tasmee_att',a);}
 function openRoster(){
+  ALLMODE=false;
   const t=$('teacher').value,hh=$('halaqa').value;
   if(!t||!hh){toast('اختر المعلم والحلقة');return;}
   CTX={t,h:hh}; ls('tasmee_ctx',CTX); ls('tasmee_sel',{t,h:hh});
@@ -372,7 +378,32 @@ function clearAtt(){
   toast(kept?'تم المسح، وبقي '+kept+' بجلسة مفتوحة':'تم مسح التحضير');
 }
 function showRoster(){STOPMODE=false;$('stopBar').classList.add('hidden');$('reader').classList.add('hidden');$('roster').classList.remove('hidden');renderRoster();window.scrollTo(0,0);}
+function setAll(v){ALLMODE=v;$('allQ').value='';renderRoster();if(v)fetchLists();window.scrollTo(0,0);}
+// كل الطلاب: يسمّع المعلم لأي طالب، وتُحفظ الجلسة باسم المعلم الذي سمّع وفي حلقة الطالب نفسه
+function renderAll(){
+  const norm=x=>String(x||'').replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
+  const q=norm($('allQ').value), seen={};
+  AS=[...(LISTS.rows||[]),...(LISTS.others||[])].filter(r=>{const k=r.halaqa+'|'+r.student;return !seen[k]&&(seen[k]=1);});
+  let h='',last=null;
+  AS.forEach((r,i)=>{
+    if(q&&!norm(r.student).includes(q)&&!norm(r.halaqa).includes(q)) return;
+    if(r.halaqa!==last){last=r.halaqa;h+='<div class="hsep">'+esc(r.halaqa)+' <small>'+esc(r.teacher)+'</small></div>';}
+    const se=SESS[skey(r.student,r.halaqa)];
+    const info=se?(se.sent?'تم الإرسال ✓':(se.lastStop?'انتهى ولم يُرسل':'جلسة مفتوحة — الوجه '+se.cur)):'';
+    h+='<div class="rrow g2"><div class="rname">'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</div><div class="gact"><button onclick="actAny('+i+')">'+(se?(se.sent?'فتح':'إكمال'):'ابدأ التسميع')+'</button>'+(se?'<button class="light" style="border:1px solid #2e5e4e" onclick="redoAny('+i+')">إعادة</button>':'')+'</div></div>';
+  });
+  $('rlist').innerHTML=h||'<div class="card">لا توجد نتائج</div>';
+}
+function markPresent(r){if(r.teacher===CTX.t&&r.halaqa===CTX.h){const att=attGet();if(att.s[r.student]!=='present'){att.s[r.student]='present';att.sent=false;attPut(att);}}}
+function actAny(i){const r=AS[i], k=skey(r.student,r.halaqa); markPresent(r); if(SESS[k]) resumeSession(r.student,r.halaqa); else openStart(r);}
+function redoAny(i){const r=AS[i], se=SESS[skey(r.student,r.halaqa)]; if(!se) return;
+  if(!confirm('بدء تسجيل جديد للطالب '+r.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return; REDO=se.id; openStart(r);}
 function renderRoster(){
+  $('tabMine').className=ALLMODE?'light':''; $('tabAll').className=ALLMODE?'':'light';
+  $('allQ').classList.toggle('hidden',!ALLMODE);
+  ['rsum','clrRow','btnAtt'].forEach(id=>$(id).style.display=ALLMODE?'none':'');
+  $('rwho').innerHTML=(ALLMODE?'كل الطلاب':esc(CTX.h))+'<br><small>'+esc(CTX.t)+' — '+today()+'</small>';
+  if(ALLMODE){renderAll();return;}
   const seen={};
   RS=(LISTS.rows||[]).filter(r=>r.teacher===CTX.t&&r.halaqa===CTX.h&&!seen[r.student]&&(seen[r.student]=1));
   const att=attGet(); const c={p:0,e:0,a:0};
@@ -410,11 +441,11 @@ async function startSession(){
   const from=parseInt($('from').value);
   if(!(from>=1&&from<=604)){toast('اختر السورة أو اكتب رقم الوجه من 1 إلى 604');return;}
   const r=PENDING; if(!r) return;
-  S={id:REDO||(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),date:today(),teacher:CTX.t,halaqa:CTX.h,student:r.student,phone:r.phone||'',
-     from,to:from,cur:from,marks:{},ay:{},sent:false,key:skey(r.student)};
+  S={id:REDO||(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),date:today(),teacher:CTX.t,halaqa:r.halaqa||CTX.h,student:r.student,phone:r.phone||'',
+     from,to:from,cur:from,marks:{},ay:{},sent:false,key:skey(r.student,r.halaqa)};
   closeStart(); saveSession(); await openReader();
 }
-async function resumeSession(student){S=SESS[skey(student)]; if(S){S.ay=S.ay||{};await openReader();}}
+async function resumeSession(student,h){S=SESS[skey(student,h)]; if(S){S.ay=S.ay||{};await openReader();}}
 async function sendAtt(){
   const att=attGet();
   const rows=RS.map(r=>({student:r.student,status:att.s[r.student]||'absent'}));
@@ -437,7 +468,7 @@ function clearPage(){
 }
 function redoFromReader(){
   if(!confirm('بدء تسجيل جديد للطالب '+S.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
-  cancelStop(); REDO=S.id; openStart({student:S.student,phone:S.phone});
+  cancelStop(); REDO=S.id; openStart({student:S.student,phone:S.phone,halaqa:S.halaqa});
 }
 function redoStudent(i){
   const r=RS[i], se=SESS[skey(r.student)]; if(!se) return;
