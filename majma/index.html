@@ -603,9 +603,10 @@ pgEl.addEventListener('click',e=>{
   g.classList.remove('warn','err'); if(m[w]) g.classList.add(m[w]);
   S.sent=false; save(); updateTotals();
 });
-function totals(){let e=0,w=0;for(const p in S.marks)for(const k in S.marks[p]){
+// الآية الواحدة تُحسب خطأ واحدًا مهما تعددت الكلمات الخاطئة فيها
+function totals(){let e=0,w=0;const sa={};for(const p in S.marks)for(const k in S.marks[p]){
   {const a0=ayahOfWord(+p,k); if(ayAfter(a0)||(S.ay&&S.ay[a0])) continue;}
-  S.marks[p][k]==='err'?e++:w++;}
+  if(S.marks[p][k]==='err'){const a1=ayahOfWord(+p,k);if(!sa[a1]){sa[a1]=1;e++;}}else w++;}
   return{e,w,a:Object.keys(S.ay||{}).filter(k=>!ayAfter(k)).length};}
 function updateTotals(){const t=totals();$('te').textContent=t.e+t.a;flagPage();$('tw').textContent=t.w;showQueue();}
 function go(d){delete S.stop;const l=pagesList(),i=l.indexOf(S.cur)+d;if(i>=0&&i<l.length)showPage(l[i]);}
@@ -661,8 +662,8 @@ function cancelStop(){STOPMODE=false;PENDACT=null;$('stopBar').classList.add('hi
 function finishAt(ayah){if(PENDACT==='seg'){endSegment(ayah);return;}const act=PENDACT;S.stop={page:S.cur,ayah};S.stopTs=Date.now();setLast(ayah);S.to=S.cur;S.sent=false;save();cancelStop();updateTotals();openSummary();
   if(act==='stu')sendToStudent(); else if(act==='sup')sendSession(); else if(act==='both')sendBoth();}
 function stopPage(){let last='';for(const l of PAGES[S.cur])if(l.w)for(const x of l.w)last=x[1];finishAt(last);}
-function pageErrs(p){let n=0;const m=S.marks[p]||{};
-  for(const k in m){if(m[k]!=='err')continue;const a=ayahOfWord(p,k);if(ayAfter(a)||(S.ay&&S.ay[a]))continue;n++;}
+function pageErrs(p){let n=0;const m=S.marks[p]||{},sa={};
+  for(const k in m){if(m[k]!=='err')continue;const a=ayahOfWord(p,k);if(ayAfter(a)||(S.ay&&S.ay[a])||sa[a])continue;sa[a]=1;n++;}
   const seen={};for(const l of PAGES[p])if(l.w)for(const x of l.w)if(S.ay&&S.ay[x[1]]&&!ayAfter(x[1])&&!seen[x[1]]){seen[x[1]]=1;n++;}
   return n;}
 function flagPage(){const bad=pageErrs(S.cur)>settings().pagelimit;$('frame').classList.toggle('redpage',bad);}
@@ -680,7 +681,7 @@ function summary(){
   for(const p of Object.keys(S.marks).map(Number)){
     for(const k in S.marks[p]){const a=ayahOfWord(p,k); if(ayAfter(a)||(S.ay&&S.ay[a])) continue;
       const lab=SURAHS[a.split(':')[0]-1]+' '+a.split(':')[1]; const d=get(p);
-      if(S.marks[p][k]==='err'){d.errors++;d.ea[lab]=(d.ea[lab]||0)+1;}else{d.warnings++;d.wa[lab]=(d.wa[lab]||0)+1;}}
+      if(S.marks[p][k]==='err'){if(!d.ea[lab]){d.ea[lab]=1;d.errors++;}}else{d.warnings++;d.wa[lab]=(d.wa[lab]||0)+1;}}
   }
   const seen={};
   for(const p of segPages())for(const l of PAGES[p]) if(l.w) for(const x of l.w){
@@ -690,7 +691,7 @@ function summary(){
     return{page:p,red:d.errors>st.pagelimit,errors:d.errors,warnings:d.warnings,errAyat:[f(d.ea)].concat(d.ays).filter(Boolean).join('، '),warnAyat:f(d.wa)};});
   const AY=window.AYAT||{}; const eg={};
   buildWI();
-  const addE=(p,a,typ,k)=>{const kk=p+'|'+a+'|'+typ; const o=eg[kk]=eg[kk]||{page:p,ayah:a,surah:SURAHS[a.split(':')[0]-1],num:+a.split(':')[1],text:AY[a]||'',count:0,type:typ,ws:{},all:false}; o.count++;
+  const addE=(p,a,typ,k)=>{const kk=p+'|'+a+'|'+typ; const o=eg[kk]=eg[kk]||{page:p,ayah:a,surah:SURAHS[a.split(':')[0]-1],num:+a.split(':')[1],text:AY[a]||'',count:0,type:typ,ws:{},all:false}; o.count=1;
     if(typ!=='كلمة'){o.all=true;return;}
     const m=glyphTok(a), g=WIDX[p+':'+k];
     if(m&&m.length===GCNT[a]&&m[g]!==undefined)o.ws[m[g]]=1;else o.all=true;};
