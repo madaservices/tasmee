@@ -392,7 +392,7 @@ function renderRoster(){
     const v=effSt(att,r.student); const cls=v==='present'?'p':v==='excused'?'e':'a'; c[cls]++;
     const se=SESS[skey(r.student)]; let info='';
     const sv=SRV[CTX.t+'|'+CTX.h+'|'+r.student];
-    if(sv){info='<b style="color:#1b6b3a">وصلت للجدول ✓ '+tmShort(sv.tm)+' — أخطاء '+sv.e+'</b>';}
+    if(sv&&!(se&&!se.sent&&moreKeys(skey(r.student)).length)){info='<b style="color:#1b6b3a">وصلت للجدول ✓ '+tmShort(sv.tm)+' — أخطاء '+sv.e+'</b>';}
     else if(se){const sc=(se.lastErr==null?'':' — أخطاء '+se.lastErr);
       if(se.sent){const inq=queue().some(q=>q.id===se.id);
         info=inq?'<b style="color:#b00020">لم تصل للجدول بعد — افتح الصفحة والإنترنت يعمل'+sc+'</b>':(SRVOK?'<b style="color:#b00020">أُرسلت ولم تظهر في الجدول بعد'+sc+'</b>':'أُرسلت'+sc);}
@@ -401,7 +401,7 @@ function renderRoster(){
       '<div class="seg"><button class="'+(cls==='p'?'on p':'')+'" onclick="setSt('+i+',1)">حاضر</button>'+
       '<button class="'+(cls==='e'?'on e':'')+'" onclick="setSt('+i+',2)">معتذر</button>'+
       '<button class="'+(cls==='a'?'on a':'')+'" onclick="setSt('+i+',3)">غائب</button></div>'+
-      (cls==='p'?'<button class="go" onclick="actStudent('+i+')">'+(se?(se.sent?'فتح':'إكمال التسميع'):'ابدأ التسميع')+'</button>'+(se?'<button class="light go" style="border:1px solid #2e5e4e" onclick="redoStudent('+i+')">إعادة التسجيل من جديد</button>':''):'')+'</div>';
+      (cls==='p'?'<button class="go" onclick="actStudent('+i+')">'+(se?(se.sent?'فتح':'إكمال التسميع'):'ابدأ التسميع')+'</button>'+(se?'<button class="go" style="background:#c9a24a;color:#1f2f28" onclick="newStudent('+i+')">+ جلسة جديدة</button><button class="light go" style="border:1px solid #2e5e4e" onclick="redoStudent('+i+')">إعادة التسجيل من جديد</button>':''):'')+moreHtml(skey(r.student))+'</div>';
   }).join('')||'<div class="card">لا يوجد طلاب في هذه الحلقة</div>';
   $('rsum').textContent='حاضر '+c.p+' · معتذر '+c.e+' · غائب '+c.a;
   
@@ -412,21 +412,30 @@ async function setSt(i,v){
   const att=attGet(); att.s[r.student]=m;
   att.sent=false; attPut(att); renderRoster(); schedAtt();
 }
+async function newStudent(i){await newSess(RS[i],skey(RS[i].student));}
 function actStudent(i){
   const r=RS[i], se=SESS[skey(r.student)];
   if(se) resumeSession(r.student); else openStart(r);
 }
+// أكثر من جلسة لنفس الطالب في اليوم: الجلسة السابقة تنتقل إلى مفتاح يحمل معرّفها وتبقى محفوظة
+let REDOK=null;
+function moreKeys(k){return Object.keys(SESS).filter(x=>x.indexOf(k+'#')===0).sort((a,b)=>SESS[a].id<SESS[b].id?-1:1);}
+function archiveSess(k){const o=SESS[k]; if(!o) return; const nk=k.split('#')[0]+'#'+o.id; delete SESS[k]; o.key=nk; SESS[nk]=o; ls('tasmee_sessions',SESS);}
+function moreHtml(k){return moreKeys(k).map((x,n)=>{const s=SESS[x];return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px;background:#f6f1e1;border-radius:10px;padding:6px 10px"><span>الجلسة '+(n+1)+': '+SURAHS[surahAt(s.from)-1]+(s.to>s.from?' ← '+SURAHS[surahAt(s.to)-1]:'')+' — أخطاء '+(s.lastErr==null?'—':s.lastErr)+(s.sent?' ✓':' (لم تُرسل)')+'</span><button class="light" style="border:1px solid #2e5e4e;font-size:12px;padding:4px 12px" data-k="'+esc(x)+'" onclick="openMore(this.dataset.k)">فتح</button></div>';}).join('');}
+async function openMore(k){S=SESS[k]; if(S){S.ay=S.ay||{};await openReader();}}
+async function newSess(r,k){const se=SESS[k]; if(se&&!se.sent&&!await ask('جلسة '+r.student+' الحالية لم تُرسل بعد. تبقى محفوظة ويمكنك إكمالها لاحقًا. هل تبدأ جلسة جديدة؟')) return; REDO=null; REDOK=null; openStart(r);}
 function openStart(r){
   PENDING=r; $('startTitle').textContent='بداية تسميع '+r.student;
   $('from').value=''; $('fromS').value=''; rangeInfo(); $('startModal').classList.remove('hidden');
 }
-function closeStart(){REDO=null;$('startModal').classList.add('hidden');}
+function closeStart(){REDO=null;REDOK=null;$('startModal').classList.add('hidden');}
 async function startSession(){
   const from=parseInt($('from').value);
   if(!(from>=1&&from<=604)){toast('اختر السورة أو اكتب رقم الوجه من 1 إلى 604');return;}
   const r=PENDING; if(!r) return;
+  const KEY=(REDO&&REDOK)||skey(r.student); if(!REDO) archiveSess(KEY);
   S={id:REDO||(Date.now().toString(36)+Math.random().toString(36).slice(2,6)),date:today(),teacher:CTX.t,halaqa:CTX.h,student:r.student,phone:'',
-     from,base:from,begun:false,to:from,cur:from,marks:{},ay:{},sent:false,key:skey(r.student)};
+     from,base:from,begun:false,to:from,cur:from,marks:{},ay:{},sent:false,key:KEY};
   closeStart(); saveSession(); await openReader();
 }
 function begun(){return !S||S.begun!==false;}
@@ -471,7 +480,7 @@ async function clearPage(){
 }
 async function redoFromReader(){
   if(!await ask('بدء تسجيل جديد للطالب '+S.student+'؟ يُستبدل التسجيل الحالي بعد أن تختار البداية.')) return;
-  cancelStop(); REDO=S.id; openStart({student:S.student,phone:S.phone});
+  cancelStop(); REDO=S.id; REDOK=S.key; openStart({student:S.student,phone:S.phone});
 }
 async function redoStudent(i){
   const r=RS[i], se=SESS[skey(r.student)]; if(!se) return;
