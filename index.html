@@ -412,9 +412,13 @@ async function tryReopen(){
   REOPENED=true; if(CTX.t!==se.teacher) CTX={t:se.teacher,h:(own.find(x=>x.halaqa===se.halaqa)||own[0]).halaqa};
   await resumeKey(k); toast('رجعناك إلى حيث وقفت: '+se.student);
 }
+function fin(x){return !!(x.sent||x.stop);}
+function newKey(k){const x=SESS[k]; if(!x) return; const r=[...(LISTS.rows||[]),...(LISTS.others||[])].find(q=>q.student===x.student&&q.halaqa===x.halaqa)||{student:x.student,halaqa:x.halaqa,phone:x.phone}; newSess(r,skey(x.student,x.halaqa));}
 function openBox(){
-  const a=Object.keys(SESS).filter(k=>{const x=SESS[k];return x.teacher===CTX.t&&!x.sent&&Date.now()-idTime(x.id)<43200000;});
+  const a=Object.keys(SESS).filter(k=>{const x=SESS[k];return x.teacher===CTX.t&&!fin(x)&&Date.now()-idTime(x.id)<43200000;});
   $('openBox').innerHTML=a.length?'<div class="hsep">جلسات لم تكتمل</div>'+a.map(k=>{const x=SESS[k];return '<div class="rrow g2"><div class="rname">'+esc(x.student)+'<small>'+esc(x.halaqa)+' — الوجه '+x.cur+'</small></div><div class="gact"><button data-k="'+esc(k)+'" onclick="resumeKey(this.dataset.k)">إكمال</button></div></div>';}).join(''):'';
+  const d=Object.keys(SESS).filter(k=>{const x=SESS[k];return x.teacher===CTX.t&&fin(x)&&x.date===today();}).sort((p,q)=>idTime(SESS[q].id)-idTime(SESS[p].id));
+  if(d.length) $('openBox').innerHTML+='<details'+(d.length<4?' open':'')+'><summary class="hsep" style="cursor:pointer">جلسات اليوم المكتملة ('+d.length+')</summary>'+d.map(k=>{const x=SESS[k];return '<div class="rrow g2 p"><div class="rname">'+esc(x.student)+'<small>'+SURAHS[surahAt(x.from)-1]+(x.to>x.from?' ← '+SURAHS[surahAt(x.to)-1]:'')+(x.lastErr==null?'':' — أخطاء '+x.lastErr+' · تنبيهات '+x.lastWarn)+(x.sent?' — أُرسلت ✓':' — محفوظة ✓ لم تُرسل للمشرف')+'</small></div><div class="gact"><button class="light" style="border:1px solid #2e5e4e" data-k="'+esc(k)+'" onclick="openMore(this.dataset.k)">فتح</button><button style="background:#c9a24a;color:#1f2f28" data-k="'+esc(k)+'" onclick="newKey(this.dataset.k)">+ جلسة</button></div></div>';}).join('')+'</details>';
 }
 let CTX={t:'',h:''}, RS=[], PENDING=null, ALLMODE=false, AS=[];
 let SESS=ls('tasmee_sessions')||{};
@@ -459,8 +463,8 @@ function renderAll(){
     if(q&&!norm(r.student).includes(q)&&!norm(r.halaqa).includes(q)) return;
     if(r.halaqa!==last){last=r.halaqa;h+='<div class="hsep">'+esc(r.halaqa)+' <small>'+esc(r.teacher)+'</small></div>';}
     const se=SESS[skey(r.student,r.halaqa)];
-    const info=se?(se.sent?'تم الإرسال ✓':(se.lastStop?'انتهى ولم يُرسل':'جلسة مفتوحة — الوجه '+se.cur)):'';
-    h+='<div class="rrow g2"><div class="rname">'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</div><div class="gact"><button onclick="actAny('+i+')">'+(se?(se.sent?'فتح':'إكمال'):'ابدأ التسميع')+'</button>'+(se?'<button class="light" style="border:1px solid #2e5e4e" onclick="redoAny('+i+')">إعادة</button><button style="background:#c9a24a;color:#1f2f28" onclick="newAny('+i+')">+ جلسة</button>':'')+'</div></div>'+moreHtml(skey(r.student,r.halaqa));
+    const info=se?(se.sent?'تم الإرسال ✓':(fin(se)?'محفوظة ✓ لم تُرسل للمشرف':'جلسة مفتوحة — الوجه '+se.cur)):'';
+    h+='<div class="rrow g2"><div class="rname">'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</div><div class="gact"><button onclick="actAny('+i+')">'+(se?(fin(se)?'فتح':'إكمال'):'ابدأ التسميع')+'</button>'+(se?'<button class="light" style="border:1px solid #2e5e4e" onclick="redoAny('+i+')">إعادة</button><button style="background:#c9a24a;color:#1f2f28" onclick="newAny('+i+')">+ جلسة</button>':'')+'</div></div>'+moreHtml(skey(r.student,r.halaqa));
   });
   $('rlist').innerHTML=h||'<div class="card">لا توجد نتائج</div>';
 }
@@ -485,12 +489,12 @@ function renderRoster(){
     const v=att.s[r.student]||'absent'; const cls=v==='present'?'p':v==='excused'?'e':'a'; c[cls]++;
     const se=SESS[skey(r.student)]; let info='';
     if(se){const sc=(se.lastErr==null?'':' — أخطاء '+se.lastErr+' · تنبيهات '+se.lastWarn);
-      info=se.sent?('تم الإرسال ✓'+sc):(se.lastStop?('انتهى ولم يُرسل'+sc):('جلسة مفتوحة — الوجه '+se.cur));}
+      info=se.sent?('تم الإرسال ✓'+sc):(fin(se)?('محفوظة ✓ لم تُرسل للمشرف'+sc):('جلسة مفتوحة — الوجه '+se.cur));}
     return '<div class="rrow '+cls+'"><div class="rname" style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><span>'+esc(r.student)+(info?'<small>'+info+'</small>':'')+'</span><button class="light" style="border:1px solid #2e5e4e;font-size:12px;padding:4px 10px;white-space:nowrap" onclick="openRemind('+i+')">تذكير</button></div>'+
       '<div class="seg"><button class="'+(cls==='p'?'on p':'')+'" onclick="setSt('+i+',1)">حاضر</button>'+
       '<button class="'+(cls==='e'?'on e':'')+'" onclick="setSt('+i+',2)">معتذر</button>'+
       '<button class="'+(cls==='a'?'on a':'')+'" onclick="setSt('+i+',3)">غائب</button></div>'+
-      (cls==='p'?'<button class="go" onclick="actStudent('+i+')">'+(se?(se.sent?'فتح':'إكمال التسميع'):'ابدأ التسميع')+'</button>'+(se?'<button class="go" style="background:#c9a24a;color:#1f2f28" onclick="newStudent('+i+')">+ جلسة جديدة</button><button class="light go" style="border:1px solid #2e5e4e" onclick="redoStudent('+i+')">إعادة التسجيل من جديد</button>':''):'')+moreHtml(skey(r.student))+'</div>';
+      (cls==='p'?'<button class="go" onclick="actStudent('+i+')">'+(se?(fin(se)?'فتح':'إكمال التسميع'):'ابدأ التسميع')+'</button>'+(se?'<button class="go" style="background:#c9a24a;color:#1f2f28" onclick="newStudent('+i+')">+ جلسة جديدة</button><button class="light go" style="border:1px solid #2e5e4e" onclick="redoStudent('+i+')">إعادة التسجيل من جديد</button>':''):'')+moreHtml(skey(r.student))+'</div>';
   }).join('')||'<div class="card">لا يوجد طلاب في هذه الحلقة</div>';
   $('rsum').textContent='حاضر '+c.p+' · معتذر '+c.e+' · غائب '+c.a;
   $('btnAtt').textContent=att.sent?'تم إرسال التحضير ✓':'إرسال التحضير';
@@ -509,9 +513,9 @@ function actStudent(i){
 let REDOK=null;
 function moreKeys(k){return Object.keys(SESS).filter(x=>x.indexOf(k+'#')===0).sort((a,b)=>SESS[a].id<SESS[b].id?-1:1);}
 function archiveSess(k){const o=SESS[k]; if(!o) return; const nk=k.split('#')[0]+'#'+o.id; delete SESS[k]; o.key=nk; SESS[nk]=o; ls('tasmee_sessions',SESS);}
-function moreHtml(k){return moreKeys(k).map((x,n)=>{const s=SESS[x];return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px;background:#f6f1e1;border-radius:10px;padding:6px 10px"><span>الجلسة '+(n+1)+': '+SURAHS[surahAt(s.from)-1]+(s.to>s.from?' ← '+SURAHS[surahAt(s.to)-1]:'')+' — أخطاء '+(s.lastErr==null?'—':s.lastErr)+(s.sent?' ✓':' (لم تُرسل)')+'</span><button class="light" style="border:1px solid #2e5e4e;font-size:12px;padding:4px 12px" data-k="'+esc(x)+'" onclick="openMore(this.dataset.k)">فتح</button></div>';}).join('');}
+function moreHtml(k){return moreKeys(k).map((x,n)=>{const s=SESS[x];return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px;background:#f6f1e1;border-radius:10px;padding:6px 10px"><span>الجلسة '+(n+1)+': '+SURAHS[surahAt(s.from)-1]+(s.to>s.from?' ← '+SURAHS[surahAt(s.to)-1]:'')+' — أخطاء '+(s.lastErr==null?'—':s.lastErr)+(fin(s)?' ✓':' (لم تكتمل)')+'</span><button class="light" style="border:1px solid #2e5e4e;font-size:12px;padding:4px 12px" data-k="'+esc(x)+'" onclick="openMore(this.dataset.k)">فتح</button></div>';}).join('');}
 async function openMore(k){S=SESS[k]; if(S){S.ay=S.ay||{};await openReader();}}
-function newSess(r,k){const se=SESS[k]; if(se&&!se.sent&&!confirm('جلسة '+r.student+' الحالية لم تُرسل بعد. تبقى محفوظة ويمكنك إكمالها لاحقًا. هل تبدأ جلسة جديدة؟')) return; REDO=null; REDOK=null; openStart(r);}
+function newSess(r,k){const se=SESS[k]; if(se&&!fin(se)&&!confirm('جلسة '+r.student+' الحالية لم تكتمل بعد. تبقى محفوظة ويمكنك إكمالها لاحقًا. هل تبدأ جلسة جديدة؟')) return; REDO=null; REDOK=null; openStart(r);}
 function openStart(r){
   PENDING=r; $('startTitle').textContent='بداية تسميع '+r.student;
   $('from').value=''; $('fromS').value=''; rangeInfo(); $('startModal').classList.remove('hidden');
